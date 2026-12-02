@@ -313,7 +313,7 @@ function reviewOnce({ cwd, taskId }, notes) {
       ok: true, round, kind: 'verify', priors, prev, newRound, snap, id, diffShown: diff, hunks: parseHunks(diff),
       brief: buildVerifyBrief({
         taskId, round, spec: specForBrief(), diff, files, briefId: id, open, chains, relisted, usedIds,
-        context: ctx, secretsPublic: publicOf(collected), environment: envOf(collected), lenses: lensText,
+        context: ctx, secretsPublic: publicOf(collected), environment: envOf(collected), lenses: lensText, lensNames: lenses,
       }),
     };
   };
@@ -380,7 +380,7 @@ function reviewOnce({ cwd, taskId }, notes) {
     rootRange: collected.rootRange ?? true,
     repoRanges: collected.repoRanges ?? [],
     secretsPublic: publicOf(collected),
-    lenses: lensText,
+    lenses: lensText, lensNames: lenses,
     rubric: true,
   });
 
