@@ -530,8 +530,18 @@ loại task, sau `convention`, trước `test`.
   repo một khe `preflight@<repo>`.
 - Gate đọc đúng diff của `review`: cùng gốc soi, cùng `Soi đến`, cùng repo con có git riêng.
 - Không khai gì thì gate chỉ chạy claim check (bên dưới); xanh thì nói chưa khai. Nó vẫn in một dòng `ℹ` nói nhánh chậm bao nhiêu commit so
-  với upstream (đọc ref local, kèm ngày fetch cuối). Dòng đó không bao giờ làm gate đỏ, và không vào
+  với upstream (sau khi fetch, mục dưới; fetch tắt hay lỗi thì đọc ref local, kèm ngày fetch cuối). Dòng
+  đó không bao giờ làm gate đỏ, và không vào
   brief: brief là danh tính của vòng soi, một lần `git fetch` không được mở lại vòng đã xong.
+- **Fetch trước khi đo, không bao giờ pull** (CP-124, issue #11). Nhánh có upstream (`branch.<tên>.remote`
+  và `.merge`) thì preflight chạy `git fetch <remote> <nhánh>`, tối đa 20 giây, ở mỗi thư mục nó chạy
+  (gốc ở dự án một repo, từng repo trong `Phạm vi` ở dự án nhiều repo). Fetch được thì dòng upstream ghi
+  "vừa fetch"; lỗi hay hết giờ thì thêm một dòng `ℹ` và số commit đọc từ ref local. Không pull, merge,
+  rebase hay checkout gì: cây làm việc, index, HEAD và nhánh giữ nguyên. Tên remote hay nhánh mở đầu bằng
+  `-` thì không fetch. Tắt bằng `"preflightFetch": false` (chỉ nhận true hay false).
+- Sau dòng upstream là dòng **file vừa đổi trên upstream mà task cũng sửa** (từ điểm rẽ tới đầu upstream,
+  giao với file trong diff của task), tối đa 10 tên kèm số còn lại, hay "không có". Dòng này cũng không
+  vào brief.
 - `review` không sinh brief khi config khai `preflight` hay `migrations` mà bản ghi preflight của repo đó
   thiếu, đỏ, hay cũ hơn code hoặc config hiện tại. `done` đòi bản ghi xanh và mới như với `test`.
 - **Claim check** (CP-110) chạy sau kiểm tra migration, trước lệnh khai, và chạy cả khi config không khai
@@ -863,6 +873,15 @@ Các nhóm tách riêng vì đòi những việc khác nhau: viết test mới, 
 
 **Reporter phải in tên từng test.** Chỉ in tên **file** thì mọi ID biến mất và gate báo thiếu dù
 bạn đã viết đủ: `node --test` chạy sẵn, Vitest cần `--reporter=tap`, Jest cần `--verbose`.
+
+**Tên `describe` đứng trước vẫn được tính** (CP-124). `✔ Login page T-1-H1 adds an item` hay
+`✓ Suite: T-1-V1 …` là test của T-1: task id kèm ID được nhận ở giữa tên, sau khoảng trắng hay `:`.
+Trừ khi phía trước nó trong tên có một ID trần: `H1 warns: CP-15-H1 was renamed` là test H1 của ai đó
+nhắc tới CP-15, không phải lời khai của CP-15.
+
+**Suite đỏ vì chạy sai thư mục.** Lệnh test nêu một đường dẫn không có ở thư mục chạy lệnh (ở dự án nhiều
+repo là thư mục của repo), nhưng có khi tính từ gốc hay từ repo khác, thì gate in thêm một dòng: thư mục
+chạy lệnh, đường dẫn đã viết, và đường dẫn đúng tính từ đó. Không bao giờ nêu đường dẫn ra ngoài gốc.
 
 **Một ID khớp nhiều test là đỏ.** Mọi spec đều dùng `H1`, `V1`, `EC1`, nên nhiều task chung một
 suite thì gate không biết test nào của ai — task chưa viết gì vẫn qua. Đường thoát: đặt tên test

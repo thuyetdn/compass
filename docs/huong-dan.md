@@ -164,7 +164,11 @@ config (lint, typecheck…; `{changed}` thành các file task thêm hay sửa, `
 đỏ khi một file khớp `"migrations"` đã có ở gốc soi bị sửa, xoá hay đổi tên. Người duyệt cho phép sửa một
 migration thì thêm `Ngoại lệ migration: <đường dẫn> — <lý do>` vào phần đầu spec. Preflight khai mà chưa
 xanh thì `review` không sinh brief. Gate cũng in một dòng `ℹ` nói nhánh chậm bao nhiêu commit so với
-upstream; dòng đó không làm gate đỏ.
+upstream; dòng đó không làm gate đỏ. Trước khi đo, gate tự `git fetch` upstream (tối đa 20 giây, không bao
+giờ pull; tắt bằng `"preflightFetch": false`), rồi liệt kê file vừa đổi trên upstream mà task cũng sửa.
+
+Gate `test` đỏ vì lệnh test nêu đường dẫn sai thư mục thì nó nói lệnh chạy ở thư mục nào và đường dẫn
+đúng từ đó. Tên test có tên `describe` đứng trước (`Login page T-1-H1 …`) vẫn được tính cho đúng task.
 
 Preflight còn một bước luôn chạy, kể cả khi config không khai gì: **claim check**. Nó đọc inline code ở
 dòng tài liệu (`.md`, `.mdx`) task thêm và ở spec (trừ bảng Test cases và khối rào). Đường dẫn có đoạn đầu

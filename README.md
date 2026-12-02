@@ -143,7 +143,8 @@ không ai sập lại.
 Gate `test` không chỉ xem suite xanh. Nó đối chiếu từng ID trong spec với output thật,
 nên "13 test case" trong spec mà chỉ viết 11 thì không qua được.
 
-Gate `preflight` chạy các lệnh khai trong `"preflight"` của config (`{changed}` thành file task thêm hay
+Gate `preflight` tự `git fetch` upstream trước khi đo (không bao giờ pull; tắt bằng `"preflightFetch": false`)
+và liệt kê file vừa đổi trên upstream mà task cũng sửa. Nó chạy các lệnh khai trong `"preflight"` của config (`{changed}` thành file task thêm hay
 sửa, `{base}` thành SHA gốc soi), và đỏ khi một file khớp `"migrations"` đã có ở gốc soi bị sửa, xoá hay
 đổi tên. Người duyệt cho sửa một migration thì thêm `Ngoại lệ migration: <đường dẫn> — <lý do>` vào phần
 đầu spec. Preflight còn kiểm tra tuyên bố trong tài liệu: đường dẫn, SHA commit và tên hàm viết trong inline
@@ -324,7 +325,9 @@ Nên gate đỏ khi một ID khớp từ hai test khác nhau trở lên:
 test('T-12-H1 thêm một việc', ...)   // gate nhận ra đây là test của T-12
 ```
 
-Nhận cả `T-12-H1`, `T-12: H1`, `[T-12] H1`.
+Nhận cả `T-12-H1`, `T-12: H1`, `[T-12] H1`, và cả khi tên `describe` đứng trước (`Login page T-12-H1 …`,
+`Suite: T-12-H1 …`), trừ khi phía trước trong tên có một ID trần (`H1 warns: T-12-H1 …` là lời nhắc). Suite
+đỏ vì lệnh test nêu đường dẫn sai thư mục thì gate nói lệnh chạy ở đâu và đường dẫn đúng từ đó.
 
 Trong suite chung với task khác, đặt tên kèm task id cho mọi test của task, không chỉ test
 bị đụng. Luật: task đã đặt tên kèm task id thì test tên trần không được tính. Có `T-12-H1`

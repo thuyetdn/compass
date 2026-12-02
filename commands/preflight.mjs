@@ -10,7 +10,7 @@ import { hashFile } from '../lib/hash.mjs';
 import { taskSourceHash } from '../lib/task-hash.mjs';
 import { runCommand } from '../lib/test-runner.mjs';
 import { lazyTaskDiff } from '../lib/task-diff.mjs';
-import { declared, configErrors, unsafeName, substitute, gitOf, editedMigrations, upstreamLine } from '../lib/preflight.mjs';
+import { declared, configErrors, unsafeName, substitute, gitOf, editedMigrations, upstreamLine, fetchUpstream, upstreamOverlap } from '../lib/preflight.mjs';
 import { checkClaims, docSources, specSource } from '../lib/claims.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
 
@@ -98,7 +98,18 @@ function runOne({ root, taskId, spec, r, diffOf, specAnchors }) {
   let migrations = { checked: globs.length > 0, edited: [], exempted: [] };
   let claims = null;
 
-  const lag = upstreamLine(r.dir);
+  // CP-124: fetch upstream trước khi đo (không bao giờ pull), rồi nêu file upstream vừa đổi mà task
+  // cũng sửa. Fetch lỗi hay hết giờ chỉ thành một dòng ghi chú; dòng này không vào brief.
+  const fetch = r.config.preflightFetch === false ? { fetched: false, note: null } : fetchUpstream(r.dir);
+  if (fetch.note) infos.push(fetch.note);
+  const own = (() => {
+    const d = diffOf();
+    if (!d.ok) return null;
+    return (d.collected.files ?? [])
+      .filter((f) => rel === '' || f.startsWith(`${rel}/`))
+      .map((f) => (rel === '' ? f : f.slice(rel.length + 1)));
+  })();
+  const lag = upstreamLine(r.dir, { fetched: fetch.fetched, overlap: own ? upstreamOverlap(r.dir, own) : null });
   if (lag) infos.push(lag);
 
   {

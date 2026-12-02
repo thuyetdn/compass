@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import path from 'node:path';
 import { findRoot, specPath, compassDir, evidenceDir, configPath, validateTaskId } from '../lib/paths.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { resolveReposForScope, reposForScope } from '../lib/repos.mjs';
+import { resolveReposForScope, reposForScope, repoDir, isInside } from '../lib/repos.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
 import { runCommand } from '../lib/test-runner.mjs';
 import { extractRanIds, compareWithSpec } from '../lib/test-parser.mjs';
@@ -136,10 +136,12 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
     : [{ name: repo, dir: cwd, config: null }];
 
   const phan = [];
+  const daChay = [];
   let run = null;
   for (const r of danhSach) {
     const cfgRepo = r.name === null ? null : (cfg.config.repos?.[r.name] ?? null);
     const lenhR = cfgRepo?.test ?? spec.testCommand ?? cfg.config.test;
+    daChay.push({ cmd: lenhR, dir: r.dir });
     const ket = runCommand(lenhR, r.dir);
     phan.push(r.name === null ? ket.output : `# repo ${r.name}\n${ket.output}`);
     // Repo đầu tiên đỏ thì dừng — chạy tiếp chỉ tốn thời gian cho kết quả đã đỏ.
@@ -220,6 +222,7 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
       lines.push(`Test suite trả về exit code ${run.exitCode}.`);
     }
     lines.push(`Xem output đầy đủ: ${path.join('.compass', taskId, 'evidence', 'test.log')}`);
+    lines.push(...folderHints(root, cfg.config, daChay));
   }
   if (!comparison.ok) {
     lines.push(`Spec khai báo ${specIds.length} test cases, chỉ tìm thấy ${extracted.ran.length} đã chạy.`);
@@ -407,4 +410,35 @@ export function testOnlyCommand({ cwd, taskId, only }) {
       ...(missing.length ? ['', `Chưa khai "testOnly" cho ${who(missing)}: case của repo đó chưa chạy.`, ...ONLY_HELP] : []),
     ].join('\n'),
   };
+}
+
+// CP-124, issue #11 mục 3: suite đỏ mà lệnh test nêu một đường dẫn không có ở thư mục chạy lệnh, nhưng có
+// khi tính từ gốc Compass hay từ thư mục một repo khai khác, thì nói thư mục chạy và đường dẫn đúng từ
+// đó. Chỉ nói điều đo được: đường dẫn có thật ở chỗ khác. Không bao giờ nêu đường dẫn ra ngoài gốc.
+const PATH_TOKEN = /[/\\]|\.[A-Za-z0-9]+$/;
+function folderHints(root, config, runs) {
+  const bases = [root];
+  const repos = config?.repos;
+  if (repos && typeof repos === 'object' && !Array.isArray(repos)) {
+    for (const [name, own] of Object.entries(repos)) {
+      const where = repoDir(root, name, own);
+      if (!where.error) bases.push(where.dir);
+    }
+  }
+  const posix = (p) => p.split(path.sep).join('/');
+  const hints = [];
+  for (const { cmd, dir } of runs) {
+    if (typeof cmd !== 'string') continue;
+    for (const raw of cmd.split(/\s+/)) {
+      const token = raw.replace(/^['"]+|['"]+$/g, '');
+      if (!token || token.startsWith('-') || !PATH_TOKEN.test(token) || existsSync(path.resolve(dir, token))) continue;
+      const found = bases.map((b) => path.resolve(b, token)).find((p) => isInside(root, p) && existsSync(p));
+      if (!found) continue;
+      // `../b/…` (file ở repo khác) vẫn nêu: phép kiểm tra "nằm trong gốc" ở trên đã chặn đường ra ngoài.
+      const fixed = posix(path.relative(dir, found));
+      const where = posix(path.relative(root, dir)) || '.';
+      hints.push(`Lệnh test chạy trong \`${where}\`: đường dẫn \`${token}\` không có ở đó. Tính từ thư mục đó, đường dẫn đúng là \`${fixed}\`.`);
+    }
+  }
+  return hints;
 }
