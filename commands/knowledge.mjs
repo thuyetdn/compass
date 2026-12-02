@@ -238,6 +238,9 @@ export function knowledgeCommand({ cwd, taskId, sync, page }) {
     const detail = result.reason ? [result.reason] : describe(result);
     return {
       exitCode: 1,
+      // CP-123: đỏ chỉ vì file nguồn đổi từ lần sync cuối (không phải manifest hỏng, chưa sync lần nào,
+      // hay components.json bị sửa tay), nên `--sync` là đủ. `done` đọc cờ này để tự sync.
+      sourcesStale: !result.reason,
       output: [
         fail('knowledge', ['Tài liệu máy sinh không còn khớp code:', ...detail]),
         ...noteLines,

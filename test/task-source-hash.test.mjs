@@ -425,6 +425,10 @@ test('CP-120-S4 hashing never writes the index, even with stat-dirty files', () 
 
 // ---------------------------------------------------------------- Performance
 
+// "Best of 3" như spec ghi: lần nhanh nhất của bản cũ chia lần nhanh nhất của bản mới. Tỉ số của
+// `measureGrowth` là cặp tệ nhất, nên một lần máy khựng giữa suite đủ làm đỏ (CP-123).
+const bestOf = (result) => Math.min(...result.large) / Math.min(...result.small);
+
 test('CP-120-P1 20 out-of-scope repos cost at most half of the 3.5.2 whole-root hash', async () => {
   const { hash: old } = await oldSourceHash();
   const repos = Array.from({ length: 20 }, (_, i) => `r${i}`);
@@ -442,7 +446,8 @@ test('CP-120-P1 20 out-of-scope repos cost at most half of the 3.5.2 whole-root 
   put(root, '.compass/T-1/spec.md', SPEC({ scope: 'in/' }));
   // Nhãn 1 là băm của task, 4 là băm cũ (nhãn, không phải cỡ): tỉ số là thời gian băm cũ chia thời gian băm mới.
   const result = measureGrowth({ run: (n) => (n === 1 ? hash(root) : old.hashSource(root)), small: 1, large: 4, pairs: 3, warmup: 1 });
-  assert.ok(result.ratio >= 2, `băm của task chỉ nhanh hơn ${result.ratio.toFixed(1)}×`);
+  const ratio = bestOf(result);
+  assert.ok(ratio >= 2, `băm của task chỉ nhanh hơn ${ratio.toFixed(1)}×`);
 });
 
 test('CP-120-P2 3,000 tracked files with 5 modified cost at most a third of the 3.5.2 hash', async () => {
@@ -455,5 +460,6 @@ test('CP-120-P2 3,000 tracked files with 5 modified cost at most a third of the 
   put(root, '.compass/T-1/spec.md', SPEC({ scope: 'src/' }));
   for (let i = 0; i < 5; i++) put(root, `src/d${i}/f${i}.js`, `changed ${i}\n`);
   const result = measureGrowth({ run: (n) => (n === 1 ? hash(root) : old.hashSource(root)), small: 1, large: 4, pairs: 3, warmup: 1 });
-  assert.ok(result.ratio >= 3, `băm của task chỉ nhanh hơn ${result.ratio.toFixed(1)}×`);
+  const ratio = bestOf(result);
+  assert.ok(ratio >= 3, `băm của task chỉ nhanh hơn ${ratio.toFixed(1)}×`);
 });

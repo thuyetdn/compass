@@ -887,6 +887,40 @@ compass done <id>
 
 Exit 0 mới được báo hoàn thành. Dán output của lệnh này khi báo cáo.
 
+**`done` tự chạy lại gate máy đã cũ** (CP-123, issue #11). Khi mọi lỗi `done` thấy đều là gate máy
+(`knowledge`, `secrets`, `convention`, `preflight`, `test`, `mutation`) cũ vì code hay `config.json` đổi,
+hay đỏ trên code cũ, thì `done` chạy `compass check <id>` một lần, in kết quả dưới một dòng nêu các gate
+chạy lại, rồi phán lại. Gate `knowledge` đỏ chỉ vì file nguồn đổi từ lần sync cuối thì nó `--sync` trước.
+Bản ghi "bỏ qua" của `ui`/`visual` (repo không khai `devUrl`) cũng được ghi lại theo.
+
+`done` không tự chạy gì khi có lỗi khác loại: bản ghi bị sửa tay, chuyển khe hay chép từ task khác; spec
+đổi sau khi gate chạy (cần người duyệt lại); gate chưa từng chạy, hay đỏ trên đúng code hiện tại; bản ghi
+`ui`/`visual` đo thật đã cũ. Hai trường hợp nữa cũng không, và `done` nói lý do bằng một dòng `ℹ`: task có
+gate `review` mà code đã đổi (review phải mở vòng soi mới), và task có bản ghi `ui`/`visual` đã đo trang
+thật (chạy lại phải dựng dev server và trình duyệt, kể cả khi chỉ `config.json` đổi). `compass done <id> --no-rerun` giữ đúng hành vi cũ.
+
+### Chạy vài case trong vòng sửa: `test --only`
+
+`compass test <id> --only H1,V2` chạy riêng các case đó và in từng case pass, fail hay không thấy. Nó
+**không ghi bản ghi gate, `test.log` hay evidence nào**: một lần chạy một phần không chứng minh được task
+xanh trên bản code cuối, nên `done` và `review` vẫn đòi gate `test` chạy đủ.
+
+Compass không biết mỗi runner chọn test thế nào, nên dự án khai lệnh `"testOnly"` (ở gốc, hay trong từng
+repo của `repos`). `{pattern}` trong lệnh thành một regex khớp tên test `<task id>-<ID>` của các case đã
+chọn (`T-1-H1(?![A-Za-z0-9])|T-1-V2(?![A-Za-z0-9])`):
+
+```json
+"testOnly": "node --test --test-name-pattern=\"{pattern}\""
+"testOnly": "npx vitest run -t \"{pattern}\""
+"testOnly": "npx jest -t \"{pattern}\""
+```
+
+Runner chỉ lọc theo chuỗi con, không theo regex (như `@cypress/grep`), thì chưa dùng được `--only`:
+`{pattern}` là một regex nên không khớp tên test nào.
+
+ID ngoài spec, danh sách rỗng, ID có ký tự ngoài chữ và số, task id có ký tự ngoài `A-Za-z0-9._-`, hay chưa
+khai `testOnly`: thoát mã 2, không chạy gì.
+
 ### Gate xanh ≠ mục tiêu đạt
 
 Compass chứng minh **test đã chạy và xanh**. Nó không chứng minh **test đo đúng thứ cần đo**.
@@ -908,7 +942,8 @@ Bản ghi gate được ký kèm **danh tính**, không chỉ nội dung. Bốn 
 
 ### Bốn thứ `done` đối chiếu
 
-`done` đọc `gate.json` chứ không chạy lại gate, nên nó so bốn thứ để biết bằng chứng còn nói đúng về hiện tại:
+`done` phán từ `gate.json`. Nó chỉ chạy lại `check` khi mọi lỗi đều là gate máy đã cũ (xem "`done` tự chạy lại
+gate máy đã cũ" ở trên); còn lại nó so bốn thứ để biết bằng chứng còn nói đúng về hiện tại:
 
 | Trường | Bắt được gì |
 |---|---|
@@ -1314,7 +1349,7 @@ của dự án đích, và một file `.md` chứa `<script>` sẽ chạy.
 
 ### Giới hạn còn lại của `done`
 
-`done` đọc `gate.json` chứ không chạy lại test. Nó băm lại code và so với `sourceHash` của từng bản ghi, nên sửa code sau khi gate xanh thì `done` đỏ và bảo chạy lại `check`. Chỗ còn hở là khôi phục cả code lẫn bản ghi về một lúc xanh cũ — xem "Hai giới hạn còn lại". Chặn được sai sót vô tình, không chặn được cố ý.
+`done` đọc `gate.json`, và chỉ tự chạy lại `check` khi mọi lỗi đều là gate máy đã cũ. Nó băm lại code và so với `sourceHash` của từng bản ghi, nên sửa code sau khi gate xanh thì bằng chứng cũ: gate máy được chạy lại, còn task có review thì `done` đỏ và bảo chạy lại `check`. Chỗ còn hở là khôi phục cả code lẫn bản ghi về một lúc xanh cũ — xem "Hai giới hạn còn lại". Chặn được sai sót vô tình, không chặn được cố ý.
 
 ## Red Flags
 

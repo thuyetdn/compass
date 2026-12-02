@@ -181,7 +181,8 @@ test('C3: done rejects test-gate evidence after the test command in config.json 
   const differentCmd = 'node -e "console.log(\'ok 1 - test_H1_x\'); console.log(\'ok 2 - test_H2_y\')"';
   writeFileSync(path.join(cwd, '.compass', 'config.json'), JSON.stringify({ test: differentCmd }));
 
-  const done = compass(cwd, ['done', 'T7']);
+  // CP-123: `done` tự chạy lại gate máy đã cũ; test này đo việc nó từ chối bằng chứng cũ.
+  const done = compass(cwd, ['done', 'T7', '--no-rerun']);
   assert.notEqual(done.status, 0, done.stdout + done.stderr);
   assert.match(done.stdout, /Lệnh test đã đổi/);
 });

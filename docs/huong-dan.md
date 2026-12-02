@@ -60,7 +60,13 @@ sinh brief rồi chờ. Mở một phiên AI mới, không mang lịch sử chat
 ghi kết quả vào `.compass/TD-001/evidence/findings.json`. Chạy lại `check` thì gate đọc kết quả, và
 `done` đóng được task khi mọi gate xanh.
 
-`done` không chạy lại gate. Nó băm lại code của task và so với bản ghi: sửa code sau khi gate xanh thì
+Gate máy cũ vì code hay config đổi thì `done` tự chạy lại `check` một lần rồi mới phán. Nó không tự chạy
+lại khi spec đổi, khi bản ghi bị sửa tay, hay khi task có review mà code đã đổi; `--no-rerun` để tắt hẳn.
+Muốn chạy nhanh vài case lúc đang sửa thì khai `"testOnly"` trong config và gõ
+`compass test <id> --only H1,V2`. Lần chạy đó không tính là bằng chứng.
+
+`done` băm lại code của task và so với bản ghi gate: sửa code sau khi gate xanh thì bằng chứng cũ. Gate máy cũ
+thì `done` tự chạy lại `check` (xem dưới); còn lại thì
 `done` đỏ và bảo chạy lại `check`. Mã băm chỉ phủ các repo trong `Phạm vi`, file không thuộc repo
 nào, và script trong `.compass/` mà lệnh test của task chạy. Sửa ở repo khác thì bằng chứng vẫn đúng.
 Hai task chung một repo thì chung mã băm, nên muốn làm song song thì tách worktree. Nâng cấp Compass

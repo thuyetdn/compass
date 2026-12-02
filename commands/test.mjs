@@ -310,3 +310,101 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
     output: [fail('test', lines), '', ...hints].join('\n'),
   };
 }
+
+// ---------------------------------------------------------------- CP-123: `compass test <id> --only <ids>`
+//
+// Chạy vài case của task trong vòng sửa, bằng lệnh `testOnly` dự án khai, rồi in kết quả từng case.
+// Không ghi bản ghi gate, `test.log` hay evidence nào: một lần chạy một phần không chứng minh được
+// task xanh trên bản code cuối, nên `done` và `review` vẫn đòi gate `test` chạy đủ.
+
+const ONLY_HELP = [
+  'Khai "testOnly" trong .compass/config.json (ở gốc, hay trong từng repo của "repos"): lệnh chạy riêng',
+  'các test có tên khớp {pattern}. Ví dụ:',
+  '  "testOnly": "node --test --test-name-pattern=\\"{pattern}\\""',
+  '  "testOnly": "npx vitest run -t \\"{pattern}\\""',
+  '  "testOnly": "npx jest -t \\"{pattern}\\""',
+  '{pattern} là một regex: runner chỉ lọc theo chuỗi con (như @cypress/grep) thì chưa dùng được --only.',
+];
+const SAFE_TASK_ID = /^[A-Za-z0-9._-]+$/;
+const SAFE_CASE_ID = /^[A-Za-z0-9]+$/;
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function testOnlyCommand({ cwd, taskId, only }) {
+  const usage = (lines) => ({ exitCode: 2, output: Array.isArray(lines) ? lines.join('\n') : lines });
+  const validation = validateTaskId(taskId);
+  if (!validation.ok) return usage(validation.reason);
+  // Task id đi vào regex và vào dòng lệnh shell: chỉ nhận ký tự không cần escape ở cả hai chỗ.
+  if (!SAFE_TASK_ID.test(taskId)) return usage(`Task id "${taskId}" có ký tự ngoài A-Z a-z 0-9 . _ - — không ghép được vào {pattern} an toàn.`);
+  const root = findRoot(cwd);
+  if (!root) return usage('Không tìm thấy .compass/config.json.');
+  const file = specPath(root, taskId);
+  if (!existsSync(file)) return usage(`Không tìm thấy spec: ${file}`);
+  const spec = parseSpec(readFileSync(file, 'utf8'));
+  const specIds = spec.testCases.map((c) => c.id);
+
+  const ids = String(only ?? '').split(',').map((s) => s.trim());
+  if (ids.length === 0 || ids.every((s) => s === '')) return usage('--only cần danh sách ID cách nhau bằng dấu phẩy, ví dụ: --only H1,V2');
+  const bad = ids.filter((s) => !SAFE_CASE_ID.test(s));
+  if (bad.length) return usage(`ID không hợp lệ trong --only: ${bad.map((s) => JSON.stringify(s)).join(', ')} — chỉ chữ và số, cách nhau bằng dấu phẩy.`);
+  const unknown = ids.filter((s) => !specIds.includes(s));
+  if (unknown.length) return usage(`ID không có trong spec của ${taskId}: ${unknown.join(', ')}. Spec có: ${specIds.join(', ')}`);
+  const chosen = [...new Set(ids)];
+
+  const cfg = loadConfig(root);
+  if (!cfg.ok) return usage(cfg.errors.join('\n'));
+  let targets;
+  if (cfg.config.repos === undefined) {
+    targets = [{ name: null, dir: root, command: cfg.config.testOnly }];
+  } else {
+    const resolved = resolveReposForScope(root, cfg.config, spec.scope);
+    if (!resolved.ok) return usage(resolved.errors);
+    const chon = reposForScope(resolved.repos, spec.scope);
+    if (!chon.length) return usage(`Phạm vi "${spec.scope}" không khớp repo nào đã khai.`);
+    targets = chon.map((r) => ({ name: r.name, dir: r.dir, command: r.config.testOnly }));
+  }
+  // Repo chưa khai `testOnly` không chạy được; repo đã khai vẫn chạy, rồi lệnh thoát mã 2 và nêu tên
+  // repo còn thiếu (F2 vòng 1). Không repo nào khai thì không chạy gì.
+  const declaredTargets = targets.filter((t) => typeof t.command === 'string' && t.command.trim() !== '');
+  const missing = targets.filter((t) => !declaredTargets.includes(t));
+  const who = (list) => list.map((t) => (t.name === null ? 'dự án' : `repo ${t.name}`)).join(', ');
+  if (!declaredTargets.length) return usage([`Chưa khai "testOnly" cho ${who(missing)}.`, ...ONLY_HELP]);
+  const noPattern = declaredTargets.filter((t) => !t.command.includes('{pattern}'));
+  if (noPattern.length) {
+    return usage([`"testOnly" của ${noPattern.map((t) => (t.name === null ? 'dự án' : `repo ${t.name}`)).join(', ')} không có {pattern}: lệnh đó chạy mọi test, không chọn được case nào.`, ...ONLY_HELP]);
+  }
+
+  // Tên test kèm task id (`T-1-H1`), sau nó không còn chữ hay số: H1 không khớp H10.
+  const pattern = chosen.map((id) => `${escapeRegex(taskId)}-${id}(?![A-Za-z0-9])`).join('|');
+  const parts = [];
+  let exitCode = 0;
+  for (const t of declaredTargets) {
+    const run = runCommand(t.command.split('{pattern}').join(pattern), t.dir);
+    parts.push(t.name === null ? run.output : `# repo ${t.name}\n${run.output}`);
+    if (run.exitCode !== 0 || run.failure !== null) exitCode = 1;
+  }
+  const output = parts.join('\n');
+  let knownTasks = null;
+  try {
+    knownTasks = readdirSync(compassDir(root), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch { /* không đọc được thì parser tự biết */ }
+  const got = extractRanIds(output, chosen, { taskId, knownTasks, repoNames: declaredTargets.map((t) => t.name).filter(Boolean) });
+  const ran = new Set(got.ran);
+  const failed = new Set(got.seenOnNonPassLines);
+  const verdicts = chosen.map((id) => {
+    if (ran.has(id)) return `  ${id}: pass`;
+    exitCode = 1;
+    return failed.has(id) ? `  ${id}: fail` : `  ${id}: không thấy trong output`;
+  });
+  return {
+    exitCode: missing.length ? 2 : exitCode,
+    output: [
+      output.trimEnd(),
+      '',
+      `compass test ${taskId} --only ${chosen.join(',')} — chạy riêng ${chosen.length} case, không ghi bằng chứng:`,
+      ...verdicts,
+      '',
+      hint(`Không tính là bằng chứng: done vẫn cần gate test chạy đủ trên bản code cuối (compass check ${taskId}).`),
+      ...(missing.length ? ['', `Chưa khai "testOnly" cho ${who(missing)}: case của repo đó chưa chạy.`, ...ONLY_HELP] : []),
+    ].join('\n'),
+  };
+}

@@ -102,7 +102,13 @@ Khi gate đỏ, Claude không được bỏ qua. Nó sửa rồi chạy lại.
 
 Lúc này bạn biết chính xác việc còn thiếu gì — không phải đoán qua lời AI kể.
 
-Sửa code sau khi gate xanh thì `done` đỏ, vì bằng chứng nói về bản cũ. Bằng chứng chỉ theo các repo
+`done` tự chạy lại các gate máy đã cũ vì code hay config đổi (`knowledge`, `secrets`, `convention`,
+`preflight`, `test`, `mutation`), rồi mới phán; không bao giờ tự chạy lại `review`. Trong vòng sửa,
+`compass test <id> --only H1,V2` chạy riêng vài case bằng lệnh `"testOnly"` bạn khai, và không ghi bằng
+chứng nào.
+
+Sửa code sau khi gate xanh thì bằng chứng nói về bản cũ: `done` tự chạy lại gate máy, hay đỏ khi task có
+review (xem dưới). Bằng chứng chỉ theo các repo
 trong `Phạm vi` của task, cùng script test trong `.compass/` mà task chạy: workspace nhiều repo có
 người khác đang sửa repo bên cạnh thì task của bạn không phải chạy lại. Hai task chung một repo thì
 vẫn chung bằng chứng, nên muốn làm song song thì tách worktree. Nâng cấp lên bản đổi cách băm

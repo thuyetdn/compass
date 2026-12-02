@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { initCommand, initMultiCommand } from './commands/init.mjs';
 import { specCommand } from './commands/spec.mjs';
-import { testCommand } from './commands/test.mjs';
+import { testCommand, testOnlyCommand } from './commands/test.mjs';
 import { conventionCommand, conventionDraftCommand, conventionApproveCommand } from './commands/convention.mjs';
 import { knowledgeCommand } from './commands/knowledge.mjs';
 import { uiCommand } from './commands/ui.mjs';
@@ -13,7 +13,7 @@ import { mutationCommand } from './commands/mutation.mjs';
 import { prCommand, RUN_TESTS_WARNING, PREFLIGHT_WARNING } from './commands/pr.mjs';
 import { secretsCommand } from './commands/secrets.mjs';
 import { checkCommand } from './commands/check.mjs';
-import { doneCommand } from './commands/done.mjs';
+import { doneWithRerun } from './commands/done.mjs';
 import { statusCommand } from './commands/status.mjs';
 import { investigateCommand } from './commands/investigate.mjs';
 import { scriptsCommand } from './commands/scripts.mjs';
@@ -35,7 +35,7 @@ Dùng:
                                          chép bản nháp đã điền và người dùng đã xác nhận
                                          thành convention đã duyệt của repo đó
   compass preflight <id>        lệnh khai trong "preflight" và kiểm tra migration đã áp
-  compass test <id>
+  compass test <id> [--only H1,V2]  --only: chạy riêng vài case bằng lệnh "testOnly", không ghi bằng chứng
   compass mutation <id>        đổi từng dòng code của task, chạy lệnh test nhanh, ghi mutant sống
   compass ui <id>
   compass visual <id>
@@ -43,7 +43,7 @@ Dùng:
   compass pr <số PR|nhánh|sha> [--base=<nhánh>] [--spec=<file>] [--run-tests] [--preflight] [--since=<sha>]
                                 soi PR của người khác theo mười tiêu chí
   compass check <id>
-  compass done <id>
+  compass done <id> [--no-rerun]  tự chạy lại gate máy đã cũ trước khi phán; --no-rerun để tắt
   compass status [id]           không có id: in cấu hình repo
 
   compass investigate <id> [--close]
@@ -125,7 +125,10 @@ async function main() {
         result = mutationCommand({ cwd, taskId });
         break;
       case 'test':
-        result = testCommand({ cwd, taskId });
+        // `--only H1,V2` (cách) hay `--only=H1,V2`: chạy riêng vài case, không ghi bằng chứng (CP-123).
+        result = flags.only === undefined
+          ? testCommand({ cwd, taskId })
+          : testOnlyCommand({ cwd, taskId, only: flags.only === true ? (rest[1] ?? '') : flags.only });
         break;
       case 'ui':
         result = await uiCommand({ cwd, taskId });
@@ -169,7 +172,7 @@ async function main() {
         result = await checkCommand({ cwd, taskId, only: flags.only });
         break;
       case 'done':
-        result = doneCommand({ cwd, taskId });
+        result = await doneWithRerun({ cwd, taskId, noRerun: flags['no-rerun'] === true });
         break;
       case 'investigate':
         result = investigateCommand({ cwd, taskId, close: flags.close === true });

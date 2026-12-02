@@ -32,8 +32,11 @@ compass done <id>                   cổng cuối, chỉ exit 0 mới được b
 Điểm dừng sau `compass spec` là bắt buộc. Gate spec xanh không có nghĩa là người đã duyệt.
 
 Gate đỏ thì sửa rồi chạy lại `compass check`. Không bỏ qua, không giải thích vòng vo, không báo
-"gần xong". Sửa code sau khi gate xanh thì `compass done` sẽ đỏ và bảo chạy lại, vì bằng chứng cũ
-nói về bản code cũ.
+"gần xong". Sửa code sau khi gate xanh thì bằng chứng cũ nói về bản code cũ: `compass done` tự chạy lại
+gate máy, hay đỏ và bảo chạy lại `compass check` khi task có review.
+`compass done` tự chạy lại các gate máy đã cũ (không bao giờ chạy lại `review`, `ui`, `visual`, và không
+chạy khi spec đổi); `--no-rerun` để tắt. Trong vòng sửa, `compass test <id> --only H1,V2` chạy riêng vài case
+bằng lệnh `"testOnly"` của config. Nó không ghi bằng chứng, nên `done` vẫn cần gate `test` chạy đủ.
 Bằng chứng chỉ theo code của các repo trong `Phạm vi` (cộng file không thuộc repo nào, và script
 trong `.compass/` mà lệnh test chạy): sửa ở repo khác không làm nó cũ. Hai task chung một repo thì chung
 bằng chứng, nên làm song song thì tách worktree. Nâng cấp Compass lên bản đổi cách băm thì chạy thêm một

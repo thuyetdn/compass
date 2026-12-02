@@ -7,8 +7,10 @@ import { hashFile } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
 import { taskSourceHash } from '../lib/task-hash.mjs';
 import {
-  IMPLEMENTED_GATES, SOURCE_DEPENDENT_GATES, BROWSER_GATES, LY_DO_KHONG_DEVURL, PER_REPO_GATES,
+  IMPLEMENTED_GATES, SOURCE_DEPENDENT_GATES, BROWSER_GATES, LY_DO_KHONG_DEVURL, PER_REPO_GATES, MACHINE_GATES,
 } from '../lib/gates.mjs';
+import { checkCommand } from './check.mjs';
+import { knowledgeCommand } from './knowledge.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { resolveReposForScope, reposForScope } from '../lib/repos.mjs';
 import { pendingLines } from '../lib/repo-conventions.mjs';
@@ -180,6 +182,46 @@ export function doneCommand({ cwd, taskId }) {
     }
   }
 
+  // CP-123: lỗi nào máy tự chạy lại được. `done` không chạy gì; nó chỉ đánh dấu, rồi `doneWithRerun`
+  // chạy `compass check` khi MỌI lỗi đều thuộc loại này. Gate máy cũ vì code hay config đổi, hay đỏ
+  // trên code cũ, thì chạy lại được. Spec đổi, bản ghi bị sửa tay, review, ui, visual thì không.
+  const currentSourceHash = taskSourceHash(root, taskId);
+  const currentConfigHash = hashFile(configPath(root));
+  const CONFIG_DEPENDENT_GATES = ['test', 'secrets', 'preflight', 'mutation'];
+  const rerunnable = new Set();
+  const rerunGates = new Set();
+  const staleOn = (record, slot) => {
+    const g = parseSlot(slot).gate;
+    if (!MACHINE_GATES.includes(g)) return false;
+    return (SOURCE_DEPENDENT_GATES.includes(g) && Boolean(record.sourceHash) && record.sourceHash !== currentSourceHash)
+      || (CONFIG_DEPENDENT_GATES.includes(g) && Boolean(record.configHash) && record.configHash !== currentConfigHash);
+  };
+  // Gate knowledge đỏ vì file nguồn đổi từ lần sync cuối: `--sync` rồi chạy lại là đủ.
+  const docsStale = (record, slot) => parseSlot(slot).gate === 'knowledge' && record.staleCount > 0;
+  const redProblem = (record, slot) => {
+    const p = `Gate "${slot}" chưa pass (exit code ${record.exitCode}).`;
+    problems.push(p);
+    if (staleOn(record, slot) || docsStale(record, slot)) {
+      rerunnable.add(p);
+      rerunGates.add(slot);
+    }
+  };
+  const measuresPages = () => Object.entries(gates).some(([slot, record]) => BROWSER_GATES.includes(parseSlot(slot).gate)
+    && batBuocKhe(slot) && record && !laBoQuaHopLe(record, slot));
+  // Bản ghi "bỏ qua" của ui/visual (repo không khai devUrl) cũng chạy lại được: `check` ghi lại nó mà
+  // không dựng dev server hay trình duyệt nào.
+  let codeStale = false;
+  // Chỉ khe bắt buộc của task (đúng loại task, repo trong Phạm vi): `check` chỉ chạy những khe đó, nên
+  // chạy lại một gate chạy tay ngoài danh sách không làm nó mới đi được (F1 vòng 1).
+  const staleProblem = (p, slot, batBuoc, record, byCode = false) => {
+    them(p, batBuoc);
+    if (byCode) codeStale = true;
+    if (batBuoc && (MACHINE_GATES.includes(parseSlot(slot).gate) || laBoQuaHopLe(record, slot))) {
+      rerunnable.add(p);
+      rerunGates.add(slot);
+    }
+  };
+
   for (const name of required) {
     if (theoRepo(name)) {
       // Config không đọc được, hay phạm vi không khớp repo nào: không biết phải đòi khe nào, nên gate
@@ -200,7 +242,7 @@ export function doneCommand({ cwd, taskId }) {
         } else if (typeof record.exitCode !== 'number') {
           problems.push(`Gate "${slot}" có bản ghi không ghi exit code — bản ghi hỏng. ${cachChayLai(slot, taskId, true)}`);
         } else if (record.exitCode !== 0) {
-          problems.push(`Gate "${slot}" chưa pass (exit code ${record.exitCode}).`);
+          redProblem(record, slot);
         }
       }
       continue;
@@ -218,7 +260,7 @@ export function doneCommand({ cwd, taskId }) {
     if (typeof record.exitCode !== 'number') {
       problems.push(`Gate "${name}" có bản ghi không ghi exit code — bản ghi hỏng. ${cachChayLai(name, taskId, true)}`);
     } else if (record.exitCode !== 0) {
-      problems.push(`Gate "${name}" chưa pass (exit code ${record.exitCode}).`);
+      redProblem(record, name);
     }
   }
 
@@ -308,7 +350,6 @@ export function doneCommand({ cwd, taskId }) {
   // thiếu trường là bản ghi cũ chứ không phải được miễn — cùng luật với
   // configHash, vì `record.sourceHash &&` sẽ âm thầm miễn trừ gate tương lai
   // nào quên ghi.
-  const currentSourceHash = taskSourceHash(root, taskId);
   for (const name of soi) {
     const record = gates[name];
     // So phần gate, không so nguyên khe: `test@be` không nằm trong danh sách
@@ -317,7 +358,7 @@ export function doneCommand({ cwd, taskId }) {
     if (!record.sourceHash) {
       them(`Gate "${name}" không ghi lại mã nguồn đã kiểm tra — bản ghi từ phiên bản cũ. ${cachChayLai(name, taskId, batBuocKhe(name))}`, batBuocKhe(name));
     } else if (record.sourceHash !== currentSourceHash) {
-      them(`Code đã thay đổi sau khi gate "${name}" chạy — bằng chứng nói về bản cũ. ${cachChayLai(name, taskId, batBuocKhe(name))}`, batBuocKhe(name));
+      staleProblem(`Code đã thay đổi sau khi gate "${name}" chạy — bằng chứng nói về bản cũ. ${cachChayLai(name, taskId, batBuocKhe(name))}`, name, batBuocKhe(name), record, true);
     }
   }
 
@@ -330,8 +371,6 @@ export function doneCommand({ cwd, taskId }) {
   // `secrets` của 3.1.2 trở về trước băm config theo cách khác, nên cũng lệch và
   // phải chạy lại một lần — lời báo nói cả khả năng đó.
   // `preflight` (CP-108) và `mutation` (CP-109) chạy lệnh từ config như `test`.
-  const CONFIG_DEPENDENT_GATES = ['test', 'secrets', 'preflight', 'mutation'];
-  const currentConfigHash = hashFile(configPath(root));
   for (const name of soi) {
     const record = gates[name];
     const gate = parseSlot(name).gate;
@@ -342,13 +381,13 @@ export function doneCommand({ cwd, taskId }) {
         ? `Gate "${name}" không ghi lại config.json đã dùng — bản ghi từ phiên bản cũ. ${chayLai}`
         : `Gate "${name}" không ghi lại lệnh test đã dùng — bản ghi từ phiên bản cũ. ${chayLai}`, batBuocKhe(name));
     } else if (record.configHash !== currentConfigHash) {
-      them(gate === 'preflight'
+      staleProblem(gate === 'preflight'
         ? `config.json đã đổi kể từ khi gate "${name}" chạy — lệnh preflight hay glob migrations có thể đã khác. ${chayLai}`
         : gate === 'mutation'
         ? `config.json đã đổi kể từ khi gate "${name}" chạy — lệnh test của mutation có thể đã khác. ${chayLai}`
         : gate === 'secrets'
         ? `config.json đã đổi kể từ khi gate "${name}" chạy (hoặc bản ghi từ Compass 3.1.2 trở về trước) — danh sách secretsPublic có thể đã khác. ${chayLai}`
-        : `Lệnh test đã đổi kể từ khi gate "${name}" chạy — bằng chứng không còn mô tả đúng lệnh sẽ chạy bây giờ. ${chayLai}`, batBuocKhe(name));
+        : `Lệnh test đã đổi kể từ khi gate "${name}" chạy — bằng chứng không còn mô tả đúng lệnh sẽ chạy bây giờ. ${chayLai}`, name, batBuocKhe(name), record);
     }
   }
 
@@ -372,6 +411,17 @@ export function doneCommand({ cwd, taskId }) {
     return {
       exitCode: 1,
       output: lines.join('\n'),
+      // CP-123: mọi lỗi đều là gate máy cũ, nên `doneWithRerun` chạy lại được. Trừ task có gate review
+      // mà code đã đổi: diff của task gần như chắc đã đổi, review phải mở vòng soi mới, và chạy lại
+      // cả bộ test trước khi có người soi chỉ tốn thời gian. `done` không tự so lại diff của review.
+      // Task có bản ghi ui/visual bắt buộc đã đo trang thật cũng không (F1 vòng 1b): `check` sẽ dựng dev
+      // server và trình duyệt, kể cả khi chỉ config.json đổi.
+      rerun: problems.every((p) => rerunnable.has(p))
+        ? {
+          gates: [...rerunGates],
+          blockedBy: codeStale && rules.gates.includes('review') ? 'review' : (measuresPages() ? 'browser' : null),
+        }
+        : null,
     };
   }
 
@@ -410,4 +460,34 @@ export function doneCommand({ cwd, taskId }) {
     exitCode: 0,
     output: lines.join('\n'),
   };
+}
+
+// CP-123, issue #11 mục 1: `compass done` tự chạy lại gate máy đã cũ. `doneCommand` chỉ phán và đánh
+// dấu; hàm này chạy `compass check` một lần khi mọi lỗi đều chạy lại được, rồi phán lại. Gate knowledge
+// đỏ chỉ vì file nguồn đổi từ lần sync cuối thì `--sync` trước. `noRerun` giữ đúng hành vi cũ.
+export async function doneWithRerun({ cwd, taskId, noRerun = false }) {
+  const first = doneCommand({ cwd, taskId });
+  const plain = ({ exitCode, output }) => ({ exitCode, output });
+  if (noRerun || first.exitCode === 0 || !first.rerun) return plain(first);
+  if (first.rerun.blockedBy) {
+    const why = first.rerun.blockedBy === 'review'
+      ? 'task có gate review mà code đã đổi, nên review phải mở vòng soi mới'
+      : 'task đo giao diện (ui/visual) trên trang thật, nên chạy lại phải dựng dev server và trình duyệt';
+    return {
+      exitCode: first.exitCode,
+      output: [first.output, '', `ℹ Không tự chạy lại: ${why}. Chạy: compass check ${taskId}`].join('\n'),
+    };
+  }
+  const lines = [`ℹ done chạy lại compass check vì gate đã cũ: ${first.rerun.gates.join(', ')}`];
+  if (first.rerun.gates.some((slot) => parseSlot(slot).gate === 'knowledge')) {
+    const k = knowledgeCommand({ cwd });
+    if (k.exitCode === 1 && k.sourcesStale) {
+      const synced = knowledgeCommand({ cwd, sync: true });
+      lines.push('ℹ Tài liệu máy sinh cũ hơn code: done chạy compass knowledge --sync trước.', synced.output);
+    }
+  }
+  const checked = await checkCommand({ cwd, taskId });
+  lines.push(checked.output, '');
+  const second = doneCommand({ cwd, taskId });
+  return { exitCode: second.exitCode, output: [...lines, second.output].join('\n') };
 }
