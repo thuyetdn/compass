@@ -62,6 +62,11 @@ ghi kết quả vào `.compass/TD-001/evidence/findings.json`. Chạy lại `che
 
 Gate máy cũ vì code hay config đổi thì `done` tự chạy lại `check` một lần rồi mới phán. Nó không tự chạy
 lại khi spec đổi, khi bản ghi bị sửa tay, hay khi task có review mà code đã đổi; `--no-rerun` để tắt hẳn.
+
+Spec được duyệt một lần. Đổi phần yêu cầu sau khi đã soi thì review không làm lại từ vòng 1: vòng sau là
+vòng `spec-delta`, người soi chỉ xét câu vừa đổi trên code hiện tại và ghi `"specDelta"` (`wording` hay
+`behaviour`) kèm lý do.
+
 Muốn chạy nhanh vài case lúc đang sửa thì khai `"testOnly"` trong config và gõ
 `compass test <id> --only H1,V2`. Lần chạy đó không tính là bằng chứng.
 

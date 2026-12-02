@@ -600,14 +600,15 @@ test('CP-106-EC1 a context-only change reopens the same round', () => {
   assert.doesNotMatch(upgraded.output, /Code hoặc spec đã đổi/);
 });
 
-test('CP-106-EC2 a requirement change restarts the ledger, review-mechanics lines do not', () => {
+test('CP-106-EC2 a requirement change opens a spec-delta round, review-mechanics lines do not', () => {
+  // CP-125: sổ không còn làm lại từ vòng 1 khi spec đổi; vòng sau là vòng spec đổi, giữ các vòng cũ.
   const root = makeRepo();
   round1Major(root);
   setSpec(root, SPEC({ head: `Gốc soi: ${baseOf(root)}`, goal: 'Lọc theo quốc gia và thành phố.' }));
   setLine(root, 2, 'export const v2 = "fixed";');
   let r = run(root);
-  assert.match(r.output, /Spec đã đổi phần yêu cầu sau vòng 1/);
-  assert.match(briefText(root), /^# Review brief — T-1\n/);
+  assert.doesNotMatch(r.output, /làm lại từ vòng 1/);
+  assert.match(briefText(root), /vòng 2 \(spec đổi\)/);
 
   const other = makeRepo();
   round1Major(other);

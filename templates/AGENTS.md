@@ -95,7 +95,9 @@ Từ `feature-s`, gate `review` cần một người soi khác bạn:
    `.compass/<id>/evidence/findings.json`, với một kết luận cho từng tiêu chí. Mỗi finding có `id`
    và `disposition` (`fix`, hay `kept` kèm lý do) theo rubric trong brief.
 4. Chạy lại `compass review <id>` để gate đọc kết quả. Gate đỏ khi còn finding `fix`.
-5. Sửa các finding `fix`, mỗi bản sửa kèm test đỏ trước, xanh sau, rồi chạy lại `compass review <id>`. Vòng 2 chỉ kiểm tra bản sửa: Compass
+5. Spec được duyệt một lần. Đổi phần yêu cầu sau khi đã soi thì vòng sau là vòng `spec-delta`: người soi xét
+   câu vừa đổi trên code hiện tại và ghi thêm `"specDelta"`, không soi lại từ vòng 1.
+6. Sửa các finding `fix`, mỗi bản sửa kèm test đỏ trước, xanh sau, rồi chạy lại `compass review <id>`. Vòng 2 chỉ kiểm tra bản sửa: Compass
    sinh brief mới gồm diff của bản sửa và các finding đang chờ, đưa cho một phiên mới như bước 2.
    Đừng xóa `findings.json`; phiên soi ghi đè nó, bản cũ đã nằm trong sổ cái.
    Phiên soi đóng từng finding bằng một closure. Bản sửa thêm hay đổi code (`narrow`, `reuse`,

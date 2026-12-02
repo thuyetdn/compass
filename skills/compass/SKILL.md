@@ -796,10 +796,19 @@ vòng và rung đã dùng, để người soi biết vì sao nó còn đó.
 **Vòng 4 cần người quyết.** Vòng 2 và 3 không cần gì. Vòng 4 trở đi cần `Vòng soi tối đa: <n> — <lý do>`
 ở phần đầu spec; thiếu thì gate đỏ và không sinh brief.
 
-**Sổ làm lại từ vòng 1** khi spec đổi phần yêu cầu (đổi các dòng `Soi đến`, `Chấp nhận`, `Vòng soi tối
-đa` hay dòng trống ở phần đầu thì không tính), khi sổ sai chữ ký (sửa tay, chép từ task khác, hay ghi ở
-máy khác), hoặc khi `git gc` đã dọn tree của vòng trước (tree không có ref giữ, hạn mặc định hai tuần).
-Mỗi trường hợp in một dòng `ℹ`.
+**Spec đổi sau khi đã soi thì mở vòng `spec-delta`, không làm lại từ vòng 1** (CP-125, issue #12). Spec
+được duyệt một lần; đổi phần yêu cầu sau đó (đổi các dòng `Soi đến`, `Chấp nhận`, `Vòng soi tối đa` hay
+dòng trống ở phần đầu thì không tính) thì brief vòng sau có diff của phần yêu cầu (cũ sang mới), các finding
+đã đóng hay giữ lại, và diff hiện tại của task. Người soi ghi thêm `"specDelta": { "verdict": "wording" |
+"behaviour", "note": "…" }` (khai lens thì mỗi file lens một cái): câu đổi có làm đổi kết luận trước không,
+và code hiện tại có làm đúng câu mới không. Finding mới của vòng này chỉ có `"origin": "requirement-change"`.
+Không còn finding `fix` thì vòng xanh và sổ giữ mọi vòng cũ; có thì sửa rồi qua vòng verify như thường.
+Vòng `spec-delta` hiện là `vòng N (spec đổi)` và không tính vào giới hạn vòng 4. Mỗi vòng đã chấm ghi phần
+yêu cầu nó được chấm theo (`specText`, nằm trong phần sổ có ký).
+
+**Sổ làm lại từ vòng 1** khi sổ không có `specText` (ghi trước CP-125, nên không biết spec đổi gì), khi sổ
+sai chữ ký (sửa tay, chép từ task khác, hay ghi ở máy khác), hoặc khi `git gc` đã dọn tree của vòng trước
+(tree không có ref giữ, hạn mặc định hai tuần). Mỗi trường hợp in một dòng `ℹ`.
 
 Quy trình đi kèm, máy không đo được nên phải tự giữ:
 
