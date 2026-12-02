@@ -135,7 +135,8 @@ test('CP-119-EC1 end to end: after a graded round and a fix, the verify brief on
   const submit = submitSection(briefText(root));
   assert.match(submit, /ghi đè file của mình/);
   assert.ok(submit.includes('`.compass/T-1/evidence/findings/matrix.json`'), submit);
-  assert.ok(submit.includes('`.compass/T-1/evidence/findings/deploy.json`'), submit);
+  // CP-126: vòng verify chỉ nêu lens còn finding chờ sửa (F1 ở matrix), nên deploy.json không còn ở đây.
+  assert.ok(!submit.includes('deploy.json'), submit);
   assert.doesNotMatch(briefText(root), WRITE_FINDINGS_JSON);
 });
 

@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { findRoot, specPath, taskDir, evidenceDir, validateTaskId, configPath } from '../lib/paths.mjs';
-import { buildBrief, buildVerifyBrief, openFindingsText, briefSubject, secretsPublicSection, briefSecretsPublic, linkedNote, lensSection } from '../lib/review-brief.mjs';
+import { buildBrief, buildVerifyBrief, openFindingsText, briefSubject, secretsPublicSection, briefSecretsPublic, linkedNote, lensSection, mutationLensSection } from '../lib/review-brief.mjs';
 import { parseSecretsPublic, secretsPublicFromText, normalisePath } from '../lib/secrets-scan.mjs';
-import { parseFindings, formatFinding, checkCoverage, checkRubric, openFindings, chainOf, RUNGS_NEEDING_TEST, lensConfig, readFindingsSource } from '../lib/findings.mjs';
+import { parseFindings, formatFinding, checkCoverage, checkRubric, openFindings, chainOf, RUNGS_NEEDING_TEST, lensConfig, readFindingsSource, requiredLenses } from '../lib/findings.mjs';
 import { unitsOf, snapshot, snapshotAlive, fixDiff, parseHunks } from '../lib/review-rounds.mjs';
 import { readLedger, writeLedger, specKeyOf } from '../lib/review-ledger.mjs';
 import { collectContext } from '../lib/review-context.mjs';
@@ -156,6 +156,11 @@ function reviewOnce({ cwd, taskId }, notes) {
   if (!lensCfg.ok) return { exitCode: 2, output: [fail('review', lensCfg.errors), '', hint('Sửa config.json rồi chạy lại.')].join('\n') };
   const lenses = lensCfg.lenses[spec.type] ?? [];
   const lensText = lensSection(taskId, lenses);
+  // Lens của một vòng verify hay spec-delta (CP-126): chỉ lens còn finding chờ sửa ở vòng verify.
+  const lensesOf = (kind, priors) => {
+    const need = requiredLenses(lenses, { kind, priors });
+    return { lenses: lensSection(taskId, need, { reduced: need.length < lenses.length }), lensNames: need };
+  };
   // Preflight khai mà chưa xanh trên code và config hiện tại thì không sinh brief (CP-108):
   // agent không đọc code mà lint, typecheck hay kiểm tra migration đã bắt được lỗi. Bản ghi
   // đỏ giữ diffHash và briefHash của bản ghi cũ, để lần chạy sau khi preflight xanh vẫn
@@ -320,7 +325,8 @@ function reviewOnce({ cwd, taskId }, notes) {
       hunks: specDiff === null ? parseHunks(diff) : null,
       brief: buildVerifyBrief({
         taskId, round, spec: specForBrief(), diff, files, briefId: id, open, chains, relisted, usedIds,
-        context: ctx, secretsPublic: publicOf(collected), environment: envOf(collected), lenses: lensText, lensNames: lenses,
+        context: ctx, secretsPublic: publicOf(collected), environment: envOf(collected),
+        ...lensesOf(specDiff === null ? 'verify' : 'spec-delta', priors),
         specDiff, history,
       }),
     };
@@ -411,7 +417,8 @@ function reviewOnce({ cwd, taskId }, notes) {
     rootRange: collected.rootRange ?? true,
     repoRanges: collected.repoRanges ?? [],
     secretsPublic: publicOf(collected),
-    lenses: lensText, lensNames: lenses,
+    lenses: lensText + (lenses.includes('mutation') ? mutationLensSection(cfg.ok ? cfg.config.mutation?.test : null) : ''),
+    lensNames: lenses,
     rubric: true,
   });
 
@@ -419,7 +426,13 @@ function reviewOnce({ cwd, taskId }, notes) {
   // answer is about the code as it stands now. A finding set outlives the diff
   // it was written against: reviewer reports Major, author fixes, reruns, and
   // the stale pass would sail through. That is normal workflow, not cheating.
-  const submitted = readFindingsSource(evidenceDir(root, taskId), lenses);
+  // Lens bắt buộc phụ thuộc vòng (CP-126), nên đọc trước mà chưa đòi lens nào; kiểm tra thiếu sau khi tính vòng.
+  const read = readFindingsSource(evidenceDir(root, taskId), [], {
+    briefOrder: rounds.map((r) => r.brief),
+    currentBrief: existsSync(briefFile) ? (readFileSync(briefFile, 'utf8').match(/"brief": "([^"]+)"/)?.[1] ?? null) : null,
+  });
+  // Khai lens mà chỉ có findings.json: thiếu mọi lens, báo như trước CP-126.
+  const submitted = lenses.length && read.kind === 'ok' && !read.lensed ? { kind: 'missing', missing: [...lenses] } : read;
   // Lời khuyên nói đúng chỗ người soi đã ghi: thư mục lens, hay findings.json (CP-111).
   const lensMode = existsSync(path.join(evidenceDir(root, taskId), 'findings'));
   const answerFile = lensMode ? 'các file trong evidence/findings/' : FINDINGS_FILE;
@@ -539,6 +552,21 @@ function reviewOnce({ cwd, taskId }, notes) {
     if (!target.ok) {
       ghiDo('round-blocked');
       return { exitCode: target.exitCode, output: fail('review', target.reason.split('\n')) };
+    }
+    const needed = requiredLenses(lenses, target);
+    const missingLenses = submitted.lensed ? needed.filter((l) => !(submitted.present ?? []).includes(l)) : [];
+    if (missingLenses.length) {
+      ghiDo('lens-missing');
+      return {
+        exitCode: 1,
+        output: [
+          fail('review', [needed.length === lenses.length
+            ? `Thiếu kết quả của ${missingLenses.length} lens config.json đòi cho loại ${spec.type}: ${missingLenses.join(', ')}.`
+            : `Thiếu kết quả của ${missingLenses.length} lens vòng này đòi (lens còn finding chờ sửa): ${missingLenses.join(', ')}.`]),
+          '',
+          hint(`Mỗi lens một agent, ghi vào .compass/${taskId}/evidence/findings/<lens>.json, rồi chạy lại: compass review ${taskId}`),
+        ].join('\n'),
+      };
     }
     const wanted = target.brief;
     const answersThisBrief = briefId(source) === target.id;

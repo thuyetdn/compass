@@ -186,7 +186,8 @@ gần nhất để người soi kiểm tra.
 
 Ở gate `review`, config khai `"reviewLenses": { "feature-m": ["matrix", "deploy"] }` thì mỗi lens là một
 người soi riêng, ghi `.compass/<id>/evidence/findings/<lens>.json`; Compass gộp lại, coverage lấy kết luận nặng
-nhất, và đòi đủ file của mọi lens đã khai.
+nhất, và đòi đủ file của mọi lens đã khai ở vòng 1. Vòng verify chỉ đòi file của lens còn finding chờ sửa.
+Gợi ý: `feature-s` dùng `matrix`, `hostile`, `mutation`; `feature-m` thêm `deploy`; `feature-l` dùng sáu lens.
 
 ## Dự án nhiều repo
 

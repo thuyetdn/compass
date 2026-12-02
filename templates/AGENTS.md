@@ -107,8 +107,9 @@ Từ `feature-s`, gate `review` cần một người soi khác bạn:
 
 Config khai `"reviewLenses": { "feature-m": ["matrix", "deploy"] }` thì mỗi lens là một phiên soi riêng, ghi
 `.compass/<id>/evidence/findings/<lens>.json` thay cho `findings.json`; brief nêu đúng tên từng file. Compass
-gộp các file: id finding không trùng giữa các file, coverage lấy kết luận nặng nhất. Thiếu file của một lens
-đã khai thì gate đỏ; có cả `findings.json` lẫn thư mục `findings/` là lỗi.
+gộp các file: id finding không trùng giữa các file, coverage lấy kết luận nặng nhất. Vòng 1 thiếu file của một
+lens đã khai thì gate đỏ; vòng verify chỉ đòi file của lens còn finding chờ sửa, và mỗi file đó xét đủ mười
+tiêu chí. Có cả `findings.json` lẫn thư mục `findings/` là lỗi.
 
 Giữ phạm vi đứng yên khi đang soi: yêu cầu mới thành task riêng. Sửa một finding thì ưu tiên gỡ hay
 thu hẹp hơn là thêm cơ chế. Chuỗi lỗi sửa tới lần thứ ba thì gỡ cơ chế, hay hỏi người. Vòng 4 cần

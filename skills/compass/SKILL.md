@@ -778,6 +778,15 @@ vòng verify: spec, diff từ ảnh chụp vòng trước tới nay, và các fi
   hai brief khác nhau là exit 2. Không khai thì `findings.json` vẫn như cũ. Bộ lens gợi ý: `matrix` (ma
   trận case thật), `deploy` (triển khai, vận hành), `hostile` (người dùng phá, a11y), `permissions`,
   `docs` (tài liệu so với code); CLI thì bỏ a11y.
+
+  **Chọn lens theo loại task** (CP-126, issue #13): `feature-s` dùng `matrix`, `hostile`, `mutation`;
+  `feature-m` thêm `deploy`; `feature-l` dùng sáu lens. **Vòng verify chỉ đòi lens còn việc:** lens đã ghi
+  một finding còn chờ sửa (`lensFile` sổ cái ghi) phải nộp file, và file đó xét đủ mười tiêu chí trên diff
+  của bản sửa; lens khác không cần nộp, file cũ của chúng (trả lời brief một vòng đã chấm) bị bỏ qua. Không
+  còn finding chờ, finding chờ không rõ lens, vòng 1 và vòng `spec-delta` thì đòi mọi lens. Lens tên
+  `mutation` có thêm một mục trong brief vòng 1: chỉ dòng logic, tối đa 20 mutant, chạy bằng `mutation.test`
+  của config, dừng sau 20 phút, mutant chưa chạy ghi thành `Info`. Đó là lời dặn cho người soi; phần máy đo
+  vẫn là gate `mutation`.
 - finding mới, mỗi cái một `origin`: `fix-induced` (phải có `causedBy` và `file`/`line` nằm trong một
   hunk của bản sửa — Compass kiểm tra), `missed` (phải có `lens` lẽ ra bắt được; gate in nó như lỗi
   phương pháp), `env-fact`, `requirement-change`.
@@ -803,6 +812,8 @@ dòng trống ở phần đầu thì không tính) thì brief vòng sau có diff
 "behaviour", "note": "…" }` (khai lens thì mỗi file lens một cái): câu đổi có làm đổi kết luận trước không,
 và code hiện tại có làm đúng câu mới không. Finding mới của vòng này chỉ có `"origin": "requirement-change"`.
 Không còn finding `fix` thì vòng xanh và sổ giữ mọi vòng cũ; có thì sửa rồi qua vòng verify như thường.
+Code cũng đổi cùng lúc với spec thì vòng `spec-delta` để gate đỏ dù không còn finding: phần code đó chưa ai
+soi, và lần `review` sau mở một vòng verify cho nó.
 Vòng `spec-delta` hiện là `vòng N (spec đổi)` và không tính vào giới hạn vòng 4. Mỗi vòng đã chấm ghi phần
 yêu cầu nó được chấm theo (`specText`, nằm trong phần sổ có ký).
 

@@ -141,7 +141,8 @@ test('CP-111-H5 a verify round with lens files accepts a closure written in one 
   put(root, 'src/a.js', 'export const a = 3;\n');
   const r1 = review(root);
   assert.match(r1.output, /vòng 2 chỉ kiểm tra bản sửa/);
-  assert.match(briefText(root), /findings\/deploy\.json/);
+  // CP-126: vòng verify chỉ nêu lens còn finding chờ sửa — F1 ở matrix.
+  assert.match(briefText(root), /findings\/matrix\.json/);
   // Finding `missed` trong file lens vẫn phải tự nêu lens lẽ ra bắt được (CP-106): tên file không thay.
   const missed = { id: 'F2', severity: 'Minor', criterion: 'reuse', origin: 'missed', title: 'missed reuse', detail: 'd', disposition: { action: 'kept', reason: 'cosmetic' } };
   lensFile(root, 'matrix', { coverage: half(FIRST), findings: [], closures: [{ id: 'F1', status: 'closed', rung: 'revert' }] });
