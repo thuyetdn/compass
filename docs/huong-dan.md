@@ -109,6 +109,9 @@ không biết dòng đó là của case nào và không tính H1.
 **`knowledge`** đỏ khi tài liệu máy sinh trong `.knowledge/derived/` cũ hơn code. Chạy
 `compass knowledge --sync` để sinh lại. Prop nào máy không đọc chắc thì đánh dấu
 `confident: false`; đừng tin phần đó.
+Gate lấy danh sách file qua git, theo `.gitignore`, và so blob id của git chứ không đọc lại mọi file.
+Ở workspace nhiều repo, repo ngoài `Phạm vi` của task không được kiểm tra: gate in một dòng `ℹ` nêu số repo
+bỏ qua.
 
 **`secrets`** chạy cho mọi loại task. Nó đỏ khi file `.env` nằm trong diff hoặc đã bị git theo dõi,
 khi thư mục có `.env` mà `.gitignore` chưa che, hoặc khi code mới đọc `.env` mà spec không khai dòng

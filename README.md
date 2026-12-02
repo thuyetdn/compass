@@ -207,6 +207,10 @@ Một file HTML tự chứa, mở bằng trình duyệt, không cần mạng. T�
 component máy quét, và chỗ nào máy đọc prop không chắc thì ghi thẳng "đừng tin" ngay
 cạnh component đó.
 
+Gate `knowledge` lấy danh sách file qua git, nên thư mục bị `.gitignore` bỏ (`.venv`, `vendor`) không bị
+quét. Lúc kiểm tra, nó so blob id của git với lần `--sync` cuối thay vì đọc lại mọi file. Ở workspace nhiều
+repo, nó chỉ phán các repo trong `Phạm vi` của task.
+
 ## Quy ước thành gate
 
 Viết luật một lần vào `.knowledge/decided/conventions.md` — vừa là tài liệu cho người,

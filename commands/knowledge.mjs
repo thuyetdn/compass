@@ -2,8 +2,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 
 import path from 'node:path';
 import { findRoot, specPath, validateTaskId } from '../lib/paths.mjs';
 import { renderKnowledgePage } from '../lib/knowledge-page.mjs';
-import { scanComponents } from '../lib/knowledge-scan.mjs';
-import { buildManifest, compareManifest } from '../lib/manifest.mjs';
+import { scanComponents, SOURCE_EXT } from '../lib/knowledge-scan.mjs';
+import { buildIdManifest, compareManifest, compareIds, idsOf } from '../lib/manifest.mjs';
+import { listSourceIds } from '../lib/task-hash.mjs';
+import { sha256 } from '../lib/hash.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
@@ -15,6 +17,17 @@ const MANIFEST = path.join(DERIVED, '.manifest');
 const COMPONENTS = path.join(DERIVED, 'components.json');
 const DECIDED = path.join(KNOWLEDGE, 'decided');
 const PAGE = path.join(DERIVED, 'index.html');
+
+// Phiên bản Compass đã quét: manifest của bản khác thì máy quét có thể đã đổi (CP-121). Đọc lúc dùng,
+// không lúc nạp module: `package.json` hỏng thì CLI phải còn in được chẩn đoán của nó (CP-77).
+const compassVersion = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+// File nguồn của gate (CP-121): lấy qua git như mã băm nguồn — theo `.gitignore`, bỏ worktree liên
+// kết — rồi chỉ giữ đuôi mà máy quét đọc. Ngoài git thì đi cây.
+function sourceEntries(root, taskId = null) {
+  const listed = listSourceIds(root, taskId);
+  return { ...listed, entries: listed.entries.filter((e) => SOURCE_EXT.has(path.extname(e.rel))) };
+}
 
 // Tài liệu người viết, đọc theo thứ tự tên để hai lần chạy ra cùng một trang.
 // Thư mục không có thì trả mảng rỗng — dự án chỉ dùng phần máy quét vẫn xem
@@ -93,11 +106,13 @@ function readManifest(root) {
   }
 }
 
-function writeDerived(root, scan) {
+function writeDerived(root, scan, entries) {
   const dir = path.join(root, DERIVED);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(root, COMPONENTS), JSON.stringify(scan.components, null, 2) + '\n');
-  writeFileSync(path.join(root, MANIFEST), JSON.stringify(buildManifest(root, scan.files), null, 2) + '\n');
+  const text = JSON.stringify(scan.components, null, 2) + '\n';
+  writeFileSync(path.join(root, COMPONENTS), text);
+  const manifest = buildIdManifest(idsOf(root, entries), { componentsHash: sha256(text), compassVersion: compassVersion() });
+  writeFileSync(path.join(root, MANIFEST), JSON.stringify(manifest, null, 2) + '\n');
 }
 
 function describe(result) {
@@ -159,11 +174,11 @@ export function knowledgeCommand({ cwd, taskId, sync, page }) {
   // người muốn mở trang phải đợi quét lại toàn bộ dự án.
   if (page) return pageMode(root);
 
-  const scan = scanComponents(root);
-
   if (sync) {
+    const { entries } = sourceEntries(root);
+    const scan = scanComponents(root, entries.map((e) => e.rel));
     try {
-      writeDerived(root, scan);
+      writeDerived(root, scan, entries);
     } catch (err) {
       return { exitCode: 2, output: fail('knowledge', [`Không ghi được ${DERIVED}: ${err.message}`]) };
     }
@@ -177,29 +192,30 @@ export function knowledgeCommand({ cwd, taskId, sync, page }) {
     return { exitCode: 0, output: lines.join('\n') };
   }
 
+  const listed = sourceEntries(root, taskId);
+  const entries = listed.entries;
   const manifest = readManifest(root);
-  let result = manifest?.broken
-    ? { stale: true, reason: 'manifest hỏng — không đọc được', changed: [], missing: [], added: [] }
-    : compareManifest(root, manifest, scan.files);
-
-  // The manifest says the sources have not moved; it says nothing about the
-  // document itself. Deleting or rewriting components.json left the gate green
-  // over a file that no longer describes anything.
-  if (!result.stale) {
-    const expected = JSON.stringify(scan.components, null, 2) + '\n';
-    let actual = null;
-    try {
-      actual = readFileSync(path.join(root, COMPONENTS), 'utf8');
-    } catch { /* missing reads as mismatched */ }
-    if (actual !== expected) {
-      result = {
-        stale: true,
-        reason: actual === null
-          ? `${COMPONENTS} không còn — tài liệu đã bị xóa`
-          : `${COMPONENTS} không khớp với code — đã bị sửa tay hoặc sinh từ bản cũ`,
-        changed: [], missing: [], added: [],
-      };
-    }
+  const notes = [];
+  let result;
+  let scanned = entries.length;
+  if (manifest?.broken || (manifest && (typeof manifest.sources !== 'object' || manifest.sources === null))) {
+    result = { stale: true, reason: 'manifest hỏng — không đọc được', changed: [], missing: [], added: [] };
+  } else if (!manifest) {
+    result = { stale: true, reason: 'chưa sinh derived lần nào', changed: [], missing: [], added: [] };
+  } else if (manifest.compassVersion === undefined) {
+    // Manifest của bản trước CP-121: so như cũ, đọc và quét lại mọi file.
+    const scan = scanComponents(root);
+    scanned = scan.files.length;
+    result = legacyCompare(root, manifest, scan);
+    notes.push('Manifest sinh bởi bản Compass cũ nên gate đọc lại mọi file. Chạy compass knowledge --sync một lần để các lần kiểm tra sau chỉ so blob id.');
+  } else if (manifest.compassVersion !== compassVersion()) {
+    result = {
+      stale: true,
+      reason: `manifest sinh bởi Compass ${manifest.compassVersion}, đang chạy ${compassVersion()} — máy quét có thể đã đổi`,
+      changed: [], missing: [], added: [],
+    };
+  } else {
+    result = idCompare(root, manifest, listed, notes);
   }
 
   if (taskId) {
@@ -211,18 +227,20 @@ export function knowledgeCommand({ cwd, taskId, sync, page }) {
         checkedAt: new Date().toISOString(),
         specHash: hashFile(file),
         sourceHash: taskSourceHash(root, taskId),
-        scanned: scan.files.length,
+        scanned,
         staleCount: result.changed.length + result.added.length + result.missing.length,
       });
     }
   }
 
+  const noteLines = notes.map((n) => `ℹ ${n}`);
   if (result.stale) {
     const detail = result.reason ? [result.reason] : describe(result);
     return {
       exitCode: 1,
       output: [
         fail('knowledge', ['Tài liệu máy sinh không còn khớp code:', ...detail]),
+        ...noteLines,
         '',
         hint('Chạy: compass knowledge --sync'),
       ].join('\n'),
@@ -231,6 +249,54 @@ export function knowledgeCommand({ cwd, taskId, sync, page }) {
 
   return {
     exitCode: 0,
-    output: pass('knowledge', `${scan.files.length} file nguồn còn khớp tài liệu`),
+    output: [pass('knowledge', `${scanned} file nguồn còn khớp tài liệu`), ...noteLines].join('\n'),
   };
+}
+
+// Manifest cũ (sha256 nội dung, không có `compassVersion`): so như trước CP-121.
+function legacyCompare(root, manifest, scan) {
+  const result = compareManifest(root, manifest, scan.files);
+  // The manifest says the sources have not moved; it says nothing about the
+  // document itself. Deleting or rewriting components.json left the gate green
+  // over a file that no longer describes anything.
+  if (result.stale) return result;
+  const expected = JSON.stringify(scan.components, null, 2) + '\n';
+  let actual = null;
+  try {
+    actual = readFileSync(path.join(root, COMPONENTS), 'utf8');
+  } catch { /* missing reads as mismatched */ }
+  if (actual === expected) return result;
+  return {
+    stale: true,
+    reason: actual === null
+      ? `${COMPONENTS} không còn — tài liệu đã bị xóa`
+      : `${COMPONENTS} không khớp với code — đã bị sửa tay hoặc sinh từ bản cũ`,
+    changed: [], missing: [], added: [],
+  };
+}
+
+// Manifest theo id (CP-121): so `id` hiện tại với manifest, không đọc file git đã biết là không đổi.
+// `components.json` so bằng mã băm đã ghi lúc sync, không quét lại. Dự án nhiều repo thì repo ngoài
+// phạm vi của task không được liệt kê hay so, chỉ thành một dòng `ℹ` nêu số repo bỏ qua.
+function idCompare(root, manifest, { entries, outside, skipped }, notes) {
+  let actual = null;
+  try {
+    actual = readFileSync(path.join(root, COMPONENTS), 'utf8');
+  } catch { /* missing */ }
+  if (actual === null) {
+    return { stale: true, reason: `${COMPONENTS} không còn — tài liệu đã bị xóa`, changed: [], missing: [], added: [] };
+  }
+  if (sha256(actual) !== manifest.componentsHash) {
+    return { stale: true, reason: `${COMPONENTS} không khớp với code — đã bị sửa tay hoặc sinh từ bản cũ`, changed: [], missing: [], added: [] };
+  }
+  // Mục manifest của repo ngoài Phạm vi không được so: repo đó không được liệt kê, nên so thì mọi file
+  // của nó thành "đã xóa".
+  const recorded = outside
+    ? { ...manifest, sources: Object.fromEntries(Object.entries(manifest.sources).filter(([rel]) => !outside(rel))) }
+    : manifest;
+  const diff = compareIds(recorded, idsOf(root, entries));
+  if (skipped > 0) {
+    notes.push(`Bỏ qua ${skipped} repo ngoài Phạm vi: không liệt kê, không đọc, không so. Đồng bộ cả workspace khi tiện: compass knowledge --sync`);
+  }
+  return { stale: diff.changed.length + diff.missing.length + diff.added.length > 0, reason: null, ...diff };
 }

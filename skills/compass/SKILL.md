@@ -242,6 +242,20 @@ compass knowledge --page   ghi trang HTML xem bằng trình duyệt
 
 Gate đỏ khi file nguồn đổi sau lần sinh cuối, và `done` gọi nó — sửa component xong mà không regen thì không đóng được task.
 
+**Gate so blob id, theo `.gitignore`, và chỉ phán repo của task** (CP-121, issue #10):
+
+- **Danh sách file lấy qua git**, như `sourceHash`: thư mục bị ignore (`.venv`, `vendor`) không bị đi
+  vào, worktree liên kết bị bỏ, file chưa theo dõi nằm sau symlink hay junction cũng bị bỏ. Ngoài git
+  thì đi cây như trước.
+- **Manifest ghi blob id** của từng file (`git:<id>`), mã băm của `components.json` và phiên bản Compass
+  đã quét. Lúc kiểm tra, gate so blob id hiện tại với manifest, không đọc lại file git đã biết là không đổi,
+  và so mã băm của `components.json` thay vì quét lại mọi component. Manifest của một phiên bản
+  Compass khác là cũ, vì máy quét có thể đã đổi: chạy `--sync`. Manifest của bản trước CP-121 vẫn được
+  so theo cách cũ (đọc và quét lại mọi file), kèm một dòng `ℹ` nhắc `--sync` một lần.
+- **Dự án nhiều repo chỉ phán repo trong `Phạm vi`**, theo đúng luật của `sourceHash`. Repo ngoài
+  `Phạm vi` không được liệt kê, đọc hay so; gate in một dòng `ℹ` nêu số repo bỏ qua. Không có task id,
+  hay `Phạm vi` không thu hẹp được, thì mọi repo đều tính. `--sync` vẫn sinh lại cả workspace.
+
 **Giới hạn:** trích bằng regex, không phân tích AST (Node không có parser TS/JSX sẵn, thêm một cái là phá zero-dependency). Component nào không đọc được prop thì đánh dấu `confident: false` — **đừng tin phần đó**. Nói không chắc còn hơn bịa cho chắc.
 
 ### Gate `secrets` — file mật khẩu đừng lọt vào commit
