@@ -273,9 +273,10 @@ test('CP-52-EC2 a huge first commit is refused with a way out, and declaring it 
   assert.match(review.output, /Diff quá lớn/);
   assert.match(review.output, /Gốc soi/);
 
+  // CP-122: giới hạn 2 MB là cho diff người đọc. Gate secrets quét trọn commit đầu, bất kể cỡ.
   const secrets = secretsCommand({ cwd: root, taskId: 'T-1' });
-  assert.equal(secrets.exitCode, 1, secrets.output);
-  assert.match(secrets.output, /Diff quá lớn/);
+  assert.equal(secrets.exitCode, 0, secrets.output);
+  assert.doesNotMatch(secrets.output, /Diff quá lớn/);
 
   compass(root, { header: [`Gốc soi: ${head}`] });
   const r = collectDiff(root, { baseRef: head, baseFrom: 'spec' });

@@ -830,6 +830,8 @@ hay chưa. `evidence/`, `review/`, `review-brief.md` và `.salt` thì không bao
 salt lọt vào brief gửi cho agent khác là lộ khoá ký.
 
 Diff quá 2MB thì gate từ chối. Không ai đọc hết chừng đó, và gate xanh trên bản chưa đọc còn tệ hơn không có gate — chia task nhỏ ra.
+Giới hạn này chỉ dành cho diff người và agent đọc (`review`, `preflight`, `mutation`, `compass pr`). Gate
+`secrets` là máy quét từng dòng, nên quét diff bất kể cỡ: một commit gộp lớn sau gốc soi không làm nó đỏ.
 
 ### Cách Compass đếm test ID
 

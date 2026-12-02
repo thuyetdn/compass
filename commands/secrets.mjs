@@ -132,7 +132,7 @@ function secretsOnce({ cwd, taskId }, notes) {
   };
   const collected = plan.units
     ? collectUnits(root, plan, diffOptions, { forSecrets: true })
-    : collectDiff(root, diffOptions);
+    : collectDiff(root, { ...diffOptions, sizeLimit: false });
 
   // An empty diff means two different things to the two gates that read one.
   // For `review` it is a broken base: nobody can review nothing, so it is red.
