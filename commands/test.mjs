@@ -9,7 +9,7 @@ import { extractRanIds, compareWithSpec } from '../lib/test-parser.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile, sha256 } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 
 // `repo` là tên repo đang chạy (null nếu dự án một repo). `gateRoot` là thư mục
 // gốc — nơi có spec và sổ gate. Lệnh test chạy trong `cwd` của repo, nhưng spec
@@ -114,7 +114,7 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
       startedAt: new Date().toISOString(),
       durationMs: 0,
       specHash: hashFile(file),
-      sourceHash: hashSource(root),
+      sourceHash: taskSourceHash(root, taskId),
       configHash: hashFile(configPath(root)),
     }, repo);
 
@@ -192,7 +192,7 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
     outputHash: sha256(run.output),
     outputFile: 'evidence/test.log',
     specHash: hashFile(file),
-    sourceHash: hashSource(root),
+    sourceHash: taskSourceHash(root, taskId),
     configHash: hashFile(configPath(root)),
     specIdCount: specIds.length,
     ranIdCount: extracted.ran.length,

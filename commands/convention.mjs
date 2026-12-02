@@ -6,7 +6,7 @@ import { runRules, rulesTouching } from '../lib/rule-runner.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile, sha256 } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
 import { reposForGate, repoPathError } from '../lib/gates.mjs';
 import { buildDraft, conventionStatus, repoUnitDir, DRAFT, CONVENTIONS } from '../lib/convention-draft.mjs';
@@ -71,7 +71,7 @@ function quet({ root, file, taskId, dir, repo }) {
       exitCode: 0,
       checkedAt: new Date().toISOString(),
       specHash: hashFile(file),
-      sourceHash: hashSource(root),
+      sourceHash: taskSourceHash(root, taskId),
       rulesHash: null,
       ruleCount: 0,
       errorCount: 0,
@@ -101,7 +101,7 @@ function quet({ root, file, taskId, dir, repo }) {
       exitCode: 1,
       checkedAt: new Date().toISOString(),
       specHash: hashFile(file),
-      sourceHash: hashSource(root),
+      sourceHash: taskSourceHash(root, taskId),
       rulesHash: sha256(markdown),
       ruleCount: parsed.rules.length,
       errorCount: parsed.errors.length,
@@ -125,7 +125,7 @@ function quet({ root, file, taskId, dir, repo }) {
     exitCode: result.errorCount > 0 ? 1 : 0,
     checkedAt: new Date().toISOString(),
     specHash: hashFile(file),
-    sourceHash: hashSource(root),
+    sourceHash: taskSourceHash(root, taskId),
     rulesHash: sha256(markdown),
     ruleCount: parsed.rules.length,
     errorCount: result.errorCount,
@@ -185,7 +185,7 @@ function quetRepo({ root, file, taskId, r }) {
     exitCode: 1,
     checkedAt: new Date().toISOString(),
     specHash: hashFile(file),
-    sourceHash: hashSource(root),
+    sourceHash: taskSourceHash(root, taskId),
     rulesHash: null,
     ruleCount: 0,
     errorCount: 0,

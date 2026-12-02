@@ -911,6 +911,31 @@ dùng git của chính nó. Thư mục bị ignore như `.venv` hay `vendor` kh�
 làm bằng chứng cũ đi. File `.env` bị ignore vẫn tính theo kích thước. Ngoài git, hay git không đọc được,
 thì đi cả cây như trước. Muốn một thư mục nặng ra khỏi `sourceHash` thì thêm nó vào `.gitignore`.
 
+**`sourceHash` là của một task, không của cả gốc** (CP-120, issue #10). Ba điều:
+
+- **Chỉ repo trong `Phạm vi`**, tức đúng các repo gate `test` chạy: `tools/pm/` chọn cả `tools` lẫn
+  `tools/pm`. Mỗi file thuộc repo khai sâu nhất chứa nó, nên với `Phạm vi: tools/` file của `tools/pm` nằm ngoài. Mã băm phủ file của repo trong
+  `Phạm vi` và file không thuộc repo khai nào (script ở gốc, cấu hình chung). Sửa ở repo khác, kể cả do
+  một phiên khác đang làm ticket khác, không làm bằng chứng của task này cũ đi. Hai task chung một repo
+  thì vẫn chung mã băm: tách worktree. Không khai `repos`, spec không có `Phạm vi`, `Phạm vi` không khớp
+  repo nào, hay có mục tuyệt đối hoặc chứa `..` thì băm cả gốc như trước: nghi thì băm rộng.
+- **Script test trong `.compass/` được tính.** Lệnh test mà gate `test` chạy cho task (chọn như gate
+  chọn: `test` riêng của repo, rồi `Lệnh test:`, rồi `test` chung) nhắc tới file hay thư mục nào trong
+  `.compass/` bằng đường dẫn thì file đó vào mã băm. Làm yếu script test sau khi gate xanh thì `done`
+  đỏ. Trạng thái của Compass (`evidence/`, `review/`, `data/`, `review-brief.md`, `.salt`) không bao giờ
+  được tính. Script chỉ được import từ script khác thì phải nêu file import nó, hay thư mục chứa nó,
+  trong lệnh.
+- **Đọc index của git, không đọc từng file.** File khớp index góp blob id có sẵn trong index; chỉ file
+  đã đổi hay chưa theo dõi mới được git băm lại. Không bao giờ ghi index. `compass check` băm hai lần
+  cho cả lượt: một lần lúc bắt đầu (mọi bản ghi của lượt dùng giá trị đó), một lần lúc cuối. Hai giá
+  trị lệch nhau, chẳng hạn lệnh test tự sửa file, thì `check` đỏ và bảo chạy lại.
+  Lệnh test hay build ghi ra file mà git không ignore (báo cáo, file sinh ra) thì lượt nào cũng đỏ ở
+  bước này: thêm các file đó vào `.gitignore`.
+
+`config.json` không nằm trong `sourceHash`: các gate chạy lệnh từ config đã có `configHash` riêng.
+Nâng cấp lên bản có CP-120 thì task đang mở trong git cần chạy thêm một lượt `compass check`, vì cách
+băm đổi. Ngoài git thì giá trị giữ nguyên.
+
 ### Hai giới hạn còn lại
 
 **Khôi phục cả code lẫn bản ghi.** Lưu `gate.json` lúc xanh, sửa code, rồi khôi phục **cả hai** về đúng trạng thái cũ — `done` xanh. Đúng ra là nên thế: code đó thật sự là code đã được kiểm tra. Chỗ hở thật nằm ở việc không có gì xâu chuỗi các lần chạy theo thời gian.

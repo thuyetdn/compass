@@ -5,7 +5,7 @@ import { writeGate } from '../lib/gate-store.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
 import { hashFile, sha256 } from '../lib/hash.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { scanSecrets, parseSecretsPublic, secretsPublicFromText } from '../lib/secrets-scan.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
 import { gitFilesFromRepoRoot } from '../lib/git-files.mjs';
@@ -211,7 +211,7 @@ function secretsOnce({ cwd, taskId }, notes) {
     exitCode: result.ok ? 0 : 1,
     at: new Date().toISOString(),
     specHash: hashFile(file),
-    sourceHash: hashSource(root),
+    sourceHash: taskSourceHash(root, taskId),
     // Băm cả file, cùng cách `test` băm, để `done` so được: gỡ một dòng `secretsPublic`
     // sau khi gate xanh thì bản ghi này phải mất hiệu lực (CP-91). Băm cả khi config
     // thiếu hay bị từ chối, để `done` báo config đổi chứ không đổ cho bản ghi cũ.

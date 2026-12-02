@@ -7,7 +7,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { reposForGate, repoPathError } from '../lib/gates.mjs';
 import { writeGate, repoEvidenceDir } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { runCommand } from '../lib/test-runner.mjs';
 import { lazyTaskDiff } from '../lib/task-diff.mjs';
 import { declared, configErrors, unsafeName, substitute, gitOf, editedMigrations, upstreamLine } from '../lib/preflight.mjs';
@@ -204,7 +204,7 @@ function runOne({ root, taskId, spec, r, diffOf, specAnchors }) {
     durationMs: Date.now() - startedAt,
     outputFile: log.length ? path.relative(path.join(root, '.compass', taskId), logFile).split(path.sep).join('/') : null,
     specHash: hashFile(specPath(root, taskId)),
-    sourceHash: hashSource(root),
+    sourceHash: taskSourceHash(root, taskId),
     configHash: hashFile(configPath(root)),
   }, r.name);
 

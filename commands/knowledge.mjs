@@ -7,7 +7,7 @@ import { buildManifest, compareManifest } from '../lib/manifest.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 
 const KNOWLEDGE = '.knowledge';
 const DERIVED = path.join(KNOWLEDGE, 'derived');
@@ -139,7 +139,7 @@ export function knowledgeCommand({ cwd, taskId, sync, page }) {
           exitCode: 0,
           checkedAt: new Date().toISOString(),
           specHash: hashFile(file),
-          sourceHash: hashSource(root),
+          sourceHash: taskSourceHash(root, taskId),
           scanned: 0,
           staleCount: 0,
         });
@@ -210,7 +210,7 @@ export function knowledgeCommand({ cwd, taskId, sync, page }) {
         exitCode: result.stale ? 1 : 0,
         checkedAt: new Date().toISOString(),
         specHash: hashFile(file),
-        sourceHash: hashSource(root),
+        sourceHash: taskSourceHash(root, taskId),
         scanned: scan.files.length,
         staleCount: result.changed.length + result.added.length + result.missing.length,
       });

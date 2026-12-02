@@ -21,6 +21,7 @@ import { scanComponents } from '../lib/knowledge-scan.mjs';
 import { runRules } from '../lib/rule-runner.mjs';
 import { parseRules } from '../lib/rule-parser.mjs';
 import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { collectDiff } from '../lib/review-brief.mjs';
 import { buildManifest } from '../lib/manifest.mjs';
 import { initRepo } from './helpers/git-repo.mjs';
@@ -161,9 +162,11 @@ test('CP-60-H3 hashSource keeps the HEAD value and ignores the worktree, but see
   // Tầng lệnh: bản ghi mà `done` sẽ so lấy đúng hash đó.
   const result = knowledgeCommand({ cwd: root, taskId: 'T-1' });
   assert.equal(result.exitCode, 0, result.output);
+  // CP-120: bản ghi mang mã băm của task, và worktree cũng không làm nó đổi.
   const record = readGate(root, 'T-1', 'knowledge');
-  assert.equal(record.sourceHash, hashSource(root));
-  assert.equal(record.sourceHash, FIXED_HASH);
+  assert.equal(record.sourceHash, taskSourceHash(root, 'T-1'));
+  write(wt, 'src/later.js', 'debugger;\n');
+  assert.equal(taskSourceHash(root, 'T-1'), record.sourceHash, 'sửa trong worktree không đổi mã băm của task');
 
   write(root, 'src/a.js', 'export const a = 3;\n');
   assert.notEqual(hashSource(root), FIXED_HASH, 'sửa code của dự án thì hash đổi');

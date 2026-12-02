@@ -60,6 +60,12 @@ sinh brief rồi chờ. Mở một phiên AI mới, không mang lịch sử chat
 ghi kết quả vào `.compass/TD-001/evidence/findings.json`. Chạy lại `check` thì gate đọc kết quả, và
 `done` đóng được task khi mọi gate xanh.
 
+`done` không chạy lại gate. Nó băm lại code của task và so với bản ghi: sửa code sau khi gate xanh thì
+`done` đỏ và bảo chạy lại `check`. Mã băm chỉ phủ các repo trong `Phạm vi`, file không thuộc repo
+nào, và script trong `.compass/` mà lệnh test của task chạy. Sửa ở repo khác thì bằng chứng vẫn đúng.
+Hai task chung một repo thì chung mã băm, nên muốn làm song song thì tách worktree. Nâng cấp Compass
+lên bản đổi cách băm thì mỗi task đang mở cần chạy thêm một lượt `compass check`.
+
 Trên dự án thật, mỗi task đi qua bốn lệnh:
 
 ```bash

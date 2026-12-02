@@ -5,7 +5,8 @@ import { parseSpec } from '../lib/spec-parser.mjs';
 import { rulesFor } from '../lib/task-types.mjs';
 import { specCommand } from './spec.mjs';
 import { testCommand } from './test.mjs';
-import { info } from '../lib/report.mjs';
+import { info, hint } from '../lib/report.mjs';
+import { taskSourceHash, beginHashSession, endHashSession } from '../lib/task-hash.mjs';
 import { conventionCommand } from './convention.mjs';
 import { knowledgeCommand } from './knowledge.mjs';
 import { uiCommand } from './ui.mjs';
@@ -33,7 +34,35 @@ const IMPLEMENTED = {
 };
 
 
-export async function checkCommand({ cwd, taskId, only }) {
+// Một lượt check băm nguồn hai lần, không phải mỗi gate vài lần (CP-120, issue #10): mọi bản ghi
+// của lượt dùng giá trị băm lúc bắt đầu, và cuối lượt băm lại. Hai giá trị lệch nhau nghĩa là code
+// đổi trong lúc gate chạy — chẳng hạn lệnh test tự sửa file — nên bằng chứng vừa ghi nói về bản cũ.
+export async function checkCommand(args) {
+  const root = args.taskId ? findRoot(args.cwd) : null;
+  if (!root || !existsSync(specPath(root, args.taskId))) return checkOnce(args);
+  let first;
+  let result;
+  beginHashSession();
+  try {
+    first = taskSourceHash(root, args.taskId);
+    result = await checkOnce(args);
+  } finally {
+    endHashSession();
+  }
+  if (result.exitCode !== 0 || taskSourceHash(root, args.taskId) === first) return result;
+  return {
+    exitCode: 1,
+    output: [
+      result.output,
+      '',
+      '✗ Code đã thay đổi trong lúc check chạy — bằng chứng các gate vừa ghi nói về bản cũ.',
+      '',
+      hint(`Chạy lại: compass check ${args.taskId}`),
+    ].join('\n'),
+  };
+}
+
+async function checkOnce({ cwd, taskId, only }) {
   if (!taskId) return { exitCode: 2, output: 'Thiếu task id.\nDùng: compass check <id>' };
 
   const root = findRoot(cwd);

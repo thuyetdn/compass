@@ -14,7 +14,7 @@ import { mutationProblems, survivorsOf, mutantSection } from '../lib/mutation.mj
 import { ENV_SECTION } from '../lib/spec-validator.mjs';
 import { notSkipped } from '../lib/workspace-git.mjs';
 import { writeGate, readGate, verifyAllGates } from '../lib/gate-store.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { passingTitles } from '../lib/test-parser.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { parseSpec, specForReview } from '../lib/spec-parser.mjs';
@@ -110,7 +110,7 @@ function testTitlesOf(root, taskId) {
   const record = untrusted.includes('test') ? null : readGate(root, taskId, 'test');
   if (!record) return { ok: false, reason: `gate test chưa có bản ghi tin được. ${run}` };
   if (record.exitCode !== 0) return { ok: false, reason: `gate test chưa xanh. ${run}` };
-  if (record.sourceHash !== hashSource(root)) return { ok: false, reason: `code đã đổi sau khi gate test chạy. ${run}` };
+  if (record.sourceHash !== taskSourceHash(root, taskId)) return { ok: false, reason: `code đã đổi sau khi gate test chạy. ${run}` };
   if (!record.outputHash) return { ok: false, reason: `gate test không chạy lệnh test nào, nên không có log. ${run}` };
   let text;
   try {

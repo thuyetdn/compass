@@ -5,7 +5,7 @@ import { rulesFor } from '../lib/task-types.mjs';
 import { readGates, verifyAllGates, writeGate, parseSlot, slotFor } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import {
   IMPLEMENTED_GATES, SOURCE_DEPENDENT_GATES, BROWSER_GATES, LY_DO_KHONG_DEVURL, PER_REPO_GATES,
 } from '../lib/gates.mjs';
@@ -308,7 +308,7 @@ export function doneCommand({ cwd, taskId }) {
   // thiếu trường là bản ghi cũ chứ không phải được miễn — cùng luật với
   // configHash, vì `record.sourceHash &&` sẽ âm thầm miễn trừ gate tương lai
   // nào quên ghi.
-  const currentSourceHash = hashSource(root);
+  const currentSourceHash = taskSourceHash(root, taskId);
   for (const name of soi) {
     const record = gates[name];
     // So phần gate, không so nguyên khe: `test@be` không nằm trong danh sách

@@ -10,7 +10,7 @@ import { startDevServer, waitForUrl } from '../lib/dev-server.mjs';
 import { writeGate, writeSkip, repoEvidenceDir } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
 import { rulesFor } from '../lib/task-types.mjs';
 import { reposForGate, repoPathError, runBrowserGatePerRepo } from '../lib/gates.mjs';
@@ -78,7 +78,7 @@ async function doVisual({ root, file, taskId, repo, repoDir, repoConfig }) {
       exitCode: 0,
       checkedAt: new Date().toISOString(),
       specHash: hashFile(file),
-      sourceHash: hashSource(root),
+      sourceHash: taskSourceHash(root, taskId),
       shots: 0,
       failedShots: 0,
     }, repo);
@@ -217,7 +217,7 @@ async function doVisual({ root, file, taskId, repo, repoDir, repoConfig }) {
       exitCode: failed > 0 ? 1 : 0,
       checkedAt: new Date().toISOString(),
       specHash: hashFile(file),
-      sourceHash: hashSource(root),
+      sourceHash: taskSourceHash(root, taskId),
       threshold,
       shots: contract.viewports.length,
       createdBaselines: created,

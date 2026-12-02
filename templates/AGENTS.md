@@ -34,6 +34,10 @@ compass done <id>                   cổng cuối, chỉ exit 0 mới được b
 Gate đỏ thì sửa rồi chạy lại `compass check`. Không bỏ qua, không giải thích vòng vo, không báo
 "gần xong". Sửa code sau khi gate xanh thì `compass done` sẽ đỏ và bảo chạy lại, vì bằng chứng cũ
 nói về bản code cũ.
+Bằng chứng chỉ theo code của các repo trong `Phạm vi` (cộng file không thuộc repo nào, và script
+trong `.compass/` mà lệnh test chạy): sửa ở repo khác không làm nó cũ. Hai task chung một repo thì chung
+bằng chứng, nên làm song song thì tách worktree. Nâng cấp Compass lên bản đổi cách băm thì chạy thêm một
+lượt `compass check` cho task đang mở.
 
 ### Loại task
 

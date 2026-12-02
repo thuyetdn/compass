@@ -7,7 +7,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { reposForGate, repoPathError } from '../lib/gates.mjs';
 import { writeGate, repoEvidenceDir } from '../lib/gate-store.mjs';
 import { hashFile, sha256 } from '../lib/hash.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { runCommand } from '../lib/test-runner.mjs';
 import { lazyTaskDiff } from '../lib/task-diff.mjs';
 import { unitsOf, snapshot } from '../lib/review-rounds.mjs';
@@ -78,7 +78,7 @@ function runOne({ root, taskId, r, diffOf }) {
   // phút trong khi người dùng vẫn sửa tiếp. Băm lúc kết thúc là đóng dấu cho code chưa ai đổi thử.
   const hashes = {
     specHash: hashFile(specPath(root, taskId)),
-    sourceHash: hashSource(root),
+    sourceHash: taskSourceHash(root, taskId),
     configHash: hashFile(configPath(root)),
   };
   const record = (fields) => writeGate(root, taskId, {

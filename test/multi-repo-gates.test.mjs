@@ -26,7 +26,7 @@ import { knowledgeCommand } from '../commands/knowledge.mjs';
 import { readGates, readGate, writeGate } from '../lib/gate-store.mjs';
 import { gatePath, specPath } from '../lib/paths.mjs';
 import { hashFile } from '../lib/hash.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { initRepo } from './helpers/git-repo.mjs';
 import { playReviewer } from './helpers/review.mjs';
 import { withinBudget, withDeadline, readMarker } from './helpers/timing.mjs';
@@ -387,7 +387,7 @@ test('CP-56-V4 a bare ui slot on a task that does not require ui is still stale'
   writeGate(root, 'T-1', {
     gate: 'ui', exitCode: 0, measured: 0, driftCount: 0, contractHash: null,
     checkedAt: new Date().toISOString(),
-    specHash: hashFile(specPath(root, 'T-1')), sourceHash: hashSource(root),
+    specHash: hashFile(specPath(root, 'T-1')), sourceHash: taskSourceHash(root, 'T-1'),
   });
 
   const r = doneCommand({ cwd: root, taskId: 'T-1' });

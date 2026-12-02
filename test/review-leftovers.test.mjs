@@ -9,7 +9,7 @@ import { CRITERIA } from '../lib/findings.mjs';
 import { parseHunks } from '../lib/review-rounds.mjs';
 import { passingTitles } from '../lib/test-parser.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
-import { hashSource } from '../lib/source-hash.mjs';
+import { taskSourceHash } from '../lib/task-hash.mjs';
 import { sha256 } from '../lib/hash.mjs';
 
 // CP-107: phần CP-106 để lại — test đỏ sau mỗi bản sửa (`redTest`, `rerunBy`), rung cũ của
@@ -103,7 +103,7 @@ function testGate(root, log, { exitCode = 0, sourceHash } = {}) {
   writeFileSync(evidence(root, 'test.log'), log);
   writeGate(root, 'T-1', {
     gate: 'test', command: 'node t.js', exitCode, outputHash: sha256(log), outputFile: 'evidence/test.log',
-    sourceHash: sourceHash ?? hashSource(root),
+    sourceHash: sourceHash ?? taskSourceHash(root, 'T-1'),
   });
 }
 
