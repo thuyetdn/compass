@@ -42,6 +42,8 @@ Dùng:
   compass review <id>
   compass pr <số PR|nhánh|sha> [--base=<nhánh>] [--spec=<file>] [--run-tests] [--preflight] [--since=<sha>]
                                 soi PR của người khác theo mười tiêu chí
+  compass pr <số PR|nhánh|sha> --task=<id> [--base=<nhánh>]
+                                PR của chính bạn: chạy vòng 1 gate review của task trên PR
   compass check <id>
   compass done <id> [--no-rerun]  tự chạy lại gate máy đã cũ trước khi phán; --no-rerun để tắt
   compass status [id]           không có id: in cấu hình repo
@@ -162,6 +164,8 @@ async function main() {
           runTests: flags['run-tests'] === true,
           preflight: flags.preflight === true,
           since: typeof flags.since === 'string' ? flags.since : null,
+          // CP-131: `--task` không giá trị thì là task id rỗng, để lệnh báo thiếu thay vì bỏ qua cờ.
+          task: flags.task === undefined ? null : (typeof flags.task === 'string' ? flags.task : ''),
           warned: flags['run-tests'] === true || flags.preflight === true,
         });
         break;

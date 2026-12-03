@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { findRoot, specPath, taskDir, evidenceDir, validateTaskId, configPath } from '../lib/paths.mjs';
-import { fenceFor, buildBrief, buildVerifyBrief, openFindingsText, briefSubject, secretsPublicSection, briefSecretsPublic, linkedNote, lensSection, mutationLensSection } from '../lib/review-brief.mjs';
+import { fenceFor, buildBrief, buildVerifyBrief, pullRequestSection, openFindingsText, briefSubject, secretsPublicSection, briefSecretsPublic, linkedNote, lensSection, mutationLensSection } from '../lib/review-brief.mjs';
 import { parseSecretsPublic, secretsPublicFromText, normalisePath } from '../lib/secrets-scan.mjs';
 import { parseFindings, formatFinding, checkCoverage, checkRubric, openFindings, chainOf, RUNGS_NEEDING_TEST, lensConfig, readFindingsSource, requiredLenses } from '../lib/findings.mjs';
 import { unitsOf, snapshot, snapshotAlive, fixDiff, parseHunks } from '../lib/review-rounds.mjs';
@@ -18,6 +18,7 @@ import { writeGate, readGate, verifyAllGates } from '../lib/gate-store.mjs';
 import { taskSourceHash } from '../lib/task-hash.mjs';
 import { passingTitles } from '../lib/test-parser.mjs';
 import { loadConfig } from '../lib/config.mjs';
+import { rulesFor } from '../lib/task-types.mjs';
 import { parseSpec, specForReview, specRequirementText } from '../lib/spec-parser.mjs';
 import { REQ_SECTION } from '../lib/spec-review.mjs';
 import { lineDiff } from '../lib/line-diff.mjs';
@@ -133,7 +134,7 @@ export function reviewCommand(options) {
   return { ...result, output: [result.output, ...notes.map((n) => `ℹ ${n}`)].join('\n') };
 }
 
-function reviewOnce({ cwd, taskId }, notes) {
+function reviewOnce({ cwd, taskId, pr = null }, notes) {
   if (!taskId) return { exitCode: 2, output: 'Thiếu task id.\nDùng: compass review <id>' };
 
   const validation = validateTaskId(taskId);
@@ -153,6 +154,12 @@ function reviewOnce({ cwd, taskId }, notes) {
   // starting point when the default is too wide.
   const cfg = loadConfig(root);
   const spec = parseSpec(readFileSync(file, 'utf8'));
+  // CP-131: `compass pr <ref> --task=<id>` chạy vòng 1 của gate này trên code của PR. Lệnh chạy lại in trong brief
+  // và output là lệnh của PR, để người soi nộp xong thì chính lệnh đó chấm.
+  if (pr && !rulesFor(spec.type)?.gates.includes('review')) {
+    return { exitCode: 2, output: fail('review', [`Task ${taskId} loại ${spec.type} không có gate review, nên compass pr --task không có vòng 1 nào để thay.`]) };
+  }
+  const rerunCmd = pr ? pr.rerun : `compass review ${taskId}`;
   // Lens dự án khai cho loại task này (CP-111): mỗi lens nộp một file trong `evidence/findings/`.
   const lensCfg = cfg.ok ? lensConfig(cfg.config) : { ok: true, lenses: {} };
   if (!lensCfg.ok) return { exitCode: 2, output: [fail('review', lensCfg.errors), '', hint('Sửa config.json rồi chạy lại.')].join('\n') };
@@ -219,10 +226,16 @@ function reviewOnce({ cwd, taskId }, notes) {
   }
   const { nguonGoc, plan } = setup;
   notes.push(...(plan.notes ?? []));
+  if (pr && plan.units) {
+    return { exitCode: 2, output: fail('review', ['compass pr --task chưa hỗ trợ task có repo con mang git riêng: mỗi git một đầu PR, nên chưa biết vòng 1 soi đầu nào.']) };
+  }
   // File chưa theo dõi bỏ vì nằm sau symlink hay junction thì nói ra (issue #5). Mỗi lượt
   // chạy gọi `collect` đúng một lần, ở pha một hay pha hai, nên dòng này không lặp.
+  // Kiểm tra của `compass pr --task` đọc diff một lần trước; pha một hay pha hai dùng lại đúng bản đó.
+  let early = null;
   const collect = () => {
-    const collected = setup.collect();
+    const collected = early ?? setup.collect();
+    early = null;
     const note = linkedNote(collected.linked);
     if (note) notes.push(note);
     return collected;
@@ -266,6 +279,14 @@ function reviewOnce({ cwd, taskId }, notes) {
     }
     return publics.get(collected);
   };
+  // CP-131: khung PR của vòng 1. Lần chạy `compass pr --task` mang nó tới; sau đó nó nằm trong sổ cái, và vòng 1
+  // dựng lại đúng brief đó khi vòng PR là vòng duy nhất, để `review`, `check` và `done` đọc lại cùng findings.
+  // `rounds` gán sau; hàm chỉ được gọi sau khi sổ cái đã đọc.
+  const frameNow = () => pr ?? (rounds.length === 1 && rounds[0].source?.kind === 'pr' ? rounds[0].source : null);
+  const prTextOf = (collected) => {
+    const frame = frameNow();
+    return frame ? pullRequestSection({ ...frame, base: collected.base ?? null }) : '';
+  };
   // Spec trong brief và trong id brief, không gồm quyết định của người sau vòng soi (CP-106).
   const specForBrief = () => specForReview(readFileSync(file, 'utf8'));
   // CP-129: dòng Xanh từ đầu của spec, cho mọi brief (vòng 1, verify, spec-delta).
@@ -278,7 +299,7 @@ function reviewOnce({ cwd, taskId }, notes) {
   // Mutant sống của gate mutation (CP-109): vào brief vòng 1 và id của nó. Không có thì rỗng.
   const survivors = survivorsOf(root, taskId, spec);
   const mutantText = mutantSection(survivors);
-  const idOf = (collected) => briefIdFor(specForBrief(),collected.diff, contextOf(collected).text + publicOf(collected) + envOf(collected) + mutantText);
+  const idOf = (collected) => briefIdFor(specForBrief(),collected.diff, contextOf(collected).text + publicOf(collected) + envOf(collected) + mutantText + prTextOf(collected));
 
   // Vòng soi (CP-106). Sổ cái nói các vòng đã chấm; spec đổi phần yêu cầu, sổ sai chữ ký
   // hay ảnh chụp đã bị git dọn thì làm lại từ vòng 1.
@@ -297,6 +318,59 @@ function reviewOnce({ cwd, taskId }, notes) {
   if (ledger.note) notes.push(ledger.note);
   let rounds = ledger.rounds;
   const specChanged = ledger.specChanged ?? null;
+
+  // CP-131: `compass pr --task` chỉ thay vòng 1, và chỉ khi code của PR là code của task.
+  if (pr) {
+    if (rounds.length) {
+      return { exitCode: 2, output: [fail('review', [`Task ${taskId} đã có vòng ${rounds.at(-1).round} được chấm: compass pr --task chỉ thay vòng 1, không thay hay làm lại vòng sau.`]), '', hint(`Chạy: compass review ${taskId}`)].join('\n') };
+    }
+    const head = gitHead(root);
+    if (head !== pr.sha) {
+      return { exitCode: 2, output: [fail('review', [`Đầu ${pr.label} là ${pr.sha.slice(0, 7)}, còn HEAD là ${head ? head.slice(0, 7) : '(không đọc được)'}: vòng 1 phải soi đúng code đang có ở đây.`]), '', hint(`Checkout nhánh của PR rồi chạy lại: ${pr.rerun}`)].join('\n') };
+    }
+    early = setup.collect();
+    if (!early.ok) return { exitCode: 2, output: fail('review', [early.reason]) };
+    const dirty = uncommitted(root, early.files);
+    if (dirty.length) {
+      early = null;
+      return { exitCode: 2, output: [fail('review', [`File của task có thay đổi chưa commit, nên code ở đây khác code của PR: ${dirty.join(', ')}`]), '', hint(`Commit và push, rồi chạy lại: ${pr.rerun}`)].join('\n') };
+    }
+    if (early.base && early.base !== pr.fork) {
+      notes.push(`Gốc soi của task (${early.base.slice(0, 7)}) khác điểm rẽ của ${pr.label} (${pr.fork.slice(0, 7)}): brief soi diff của task, tính từ Gốc soi.`);
+    }
+  }
+
+  // CP-131: sổ cái không có vòng nào dùng được (chưa chấm, sai chữ ký, task khác) mà brief trên đĩa là brief vòng 1
+  // của `compass pr --task` thì không ghi đè nó: lệnh của PR chấm nó thành vòng 1, hay xoá brief để soi vòng 1 thường.
+  // Không đoán brief đã được chấm hay chưa (F2, F7, F8).
+  if (!pr && !rounds.length && existsSync(briefFile)) {
+    const onDisk = readFileSync(briefFile, 'utf8');
+    const own = onDisk.match(/\nNộp xong chạy lại: `(compass pr [^`\n]*--task=[^`\n]*)`/);
+    const specAt = onDisk.indexOf('\n## Spec\n');
+    const prev = readGate(root, taskId, 'review');
+    if (own && (specAt === -1 || own.index < specAt)) {
+      writeGate(root, taskId, {
+        gate: 'review',
+        exitCode: 1,
+        reason: 'pr-brief-pending',
+        checkedAt: new Date().toISOString(),
+        specHash: hashFile(file),
+        briefHash: prev?.briefHash ?? null,
+        diffHash: prev?.diffHash ?? null,
+        findingCount: null,
+        blockingCount: null,
+      });
+      return {
+        exitCode: 1,
+        output: [
+          fail('review', ['Brief hiện có là vòng 1 do compass pr --task dựng, và sổ cái không có vòng nào dùng được.']),
+          '',
+          hint(`Chấm nó bằng: ${own[1]}`),
+          hint(`Muốn soi vòng 1 thường thì xoá .compass/${taskId}/${BRIEF_FILE} rồi chạy lại: compass review ${taskId}`),
+        ].join('\n'),
+      };
+    }
+  }
 
   // Brief mà vòng hiện tại phải có. Code không đổi so với vòng đã chấm cuối thì vòng đó
   // là vòng hiện tại (chấm lại được, như hôm nay); đổi thì sang vòng mới, chỉ kiểm tra bản sửa.
@@ -429,6 +503,9 @@ function reviewOnce({ cwd, taskId }, notes) {
     // AC của ticket đặt trên spec (CP-128). Spec không có mục thì rỗng, brief như cũ.
     requirements: spec.sections.get(REQ_SECTION) ?? '',
     exemptions: exemptionsOf(),
+    // CP-131: vòng 1 qua `compass pr --task`: mục Pull request và lệnh chạy lại của PR.
+    pullRequest: prTextOf(collected),
+    ...(frameNow() ? { rerun: frameNow().rerun } : {}),
   });
 
   // Phase two: an agent has answered, so read the verdict — but only if the
@@ -478,7 +555,7 @@ function reviewOnce({ cwd, taskId }, notes) {
               : 'Không còn bản ghi brief nào khớp với findings này.',
           ]),
           '',
-          hint(`Xóa ${answerPath} rồi chạy lại: compass review ${taskId}`),
+          hint(`Xóa ${answerPath} rồi chạy lại: ${rerunCmd}`),
         ].join('\n'),
       };
     }
@@ -494,7 +571,7 @@ function reviewOnce({ cwd, taskId }, notes) {
       ghiDo('findings-malformed');
       return {
         exitCode: 2,
-        output: [fail('review', submitted.errors), '', hint(`Sửa thư mục evidence/findings/ rồi chạy lại: compass review ${taskId}`)].join('\n'),
+        output: [fail('review', submitted.errors), '', hint(`Sửa thư mục evidence/findings/ rồi chạy lại: ${rerunCmd}`)].join('\n'),
       };
     }
     if (submitted.kind === 'missing') {
@@ -504,7 +581,7 @@ function reviewOnce({ cwd, taskId }, notes) {
         output: [
           fail('review', [`Thiếu kết quả của ${submitted.missing.length} lens config.json đòi cho loại ${spec.type}: ${submitted.missing.join(', ')}.`]),
           '',
-          hint(`Mỗi lens một agent, ghi vào .compass/${taskId}/evidence/findings/<lens>.json, rồi chạy lại: compass review ${taskId}`),
+          hint(`Mỗi lens một agent, ghi vào .compass/${taskId}/evidence/findings/<lens>.json, rồi chạy lại: ${rerunCmd}`),
         ].join('\n'),
       };
     }
@@ -520,7 +597,7 @@ function reviewOnce({ cwd, taskId }, notes) {
         output: [
           fail('review', parsed.errors),
           '',
-          hint(`Sửa ${answerFile} cho đúng format rồi chạy lại: compass review ${taskId}`),
+          hint(`Sửa ${answerFile} cho đúng format rồi chạy lại: ${rerunCmd}`),
         ].join('\n'),
       };
     }
@@ -573,7 +650,7 @@ function reviewOnce({ cwd, taskId }, notes) {
             ? `Thiếu kết quả của ${missingLenses.length} lens config.json đòi cho loại ${spec.type}: ${missingLenses.join(', ')}.`
             : `Thiếu kết quả của ${missingLenses.length} lens vòng này đòi (lens còn finding chờ sửa): ${missingLenses.join(', ')}.`]),
           '',
-          hint(`Mỗi lens một agent, ghi vào .compass/${taskId}/evidence/findings/<lens>.json, rồi chạy lại: compass review ${taskId}`),
+          hint(`Mỗi lens một agent, ghi vào .compass/${taskId}/evidence/findings/<lens>.json, rồi chạy lại: ${rerunCmd}`),
         ].join('\n'),
       };
     }
@@ -703,7 +780,7 @@ function reviewOnce({ cwd, taskId }, notes) {
         output: [
           fail('review', coverage.errors),
           '',
-          hint(`Sửa ${answerFile} theo mục "Tiêu chí soi" trong brief rồi chạy lại: compass review ${taskId}`),
+          hint(`Sửa ${answerFile} theo mục "Tiêu chí soi" trong brief rồi chạy lại: ${rerunCmd}`),
         ].join('\n'),
       };
     }
@@ -728,7 +805,7 @@ function reviewOnce({ cwd, taskId }, notes) {
         output: [
           fail('review', rubric.errors),
           '',
-          hint(`Sửa ${answerFile} theo mục "Mức và quyết định" trong brief rồi chạy lại: compass review ${taskId}`),
+          hint(`Sửa ${answerFile} theo mục "Mức và quyết định" trong brief rồi chạy lại: ${rerunCmd}`),
         ].join('\n'),
       };
     }
@@ -756,6 +833,8 @@ function reviewOnce({ cwd, taskId }, notes) {
       findings: rubric.record,
       closures: rubric.closures,
       ...(rubric.mutants.length ? { mutants: rubric.mutants } : {}),
+      // CP-131: vòng 1 chấm qua `compass pr --task` mang khung PR, để vòng đó dựng lại được đúng brief của nó.
+      ...(target.kind === 'full' && frameNow() ? { source: prSource(frameNow()) } : {}),
     }]);
 
     writeGate(root, taskId, {
@@ -910,8 +989,8 @@ function reviewOnce({ cwd, taskId }, notes) {
       '',
       hint(`Đưa brief cho một agent KHÁC — nó không được biết gì về quá trình làm task này.`),
       hint(lenses.length
-        ? `Mỗi lens một agent khác nhau, ghi vào .compass/${taskId}/evidence/findings/<lens>.json (${lenses.join(', ')}), rồi chạy lại: compass review ${taskId}`
-        : `Agent ghi kết quả vào .compass/${taskId}/evidence/${FINDINGS_FILE}, rồi chạy lại: compass review ${taskId}`),
+        ? `Mỗi lens một agent khác nhau, ghi vào .compass/${taskId}/evidence/findings/<lens>.json (${lenses.join(', ')}), rồi chạy lại: ${rerunCmd}`
+        : `Agent ghi kết quả vào .compass/${taskId}/evidence/${FINDINGS_FILE}, rồi chạy lại: ${rerunCmd}`),
     ].join('\n'),
   };
 }
@@ -935,4 +1014,31 @@ function historyText(priors) {
     }
   }
   return lines.length ? `${lines.join('\n')}\n` : '';
+}
+
+// CP-131: khung PR lưu trong sổ cái, chỉ những trường dựng lại brief cần.
+function prSource({ label, sha, fork, messages, rerun }) {
+  return { kind: 'pr', label, sha, fork, messages, rerun };
+}
+
+function gitHead(root) {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+// File của diff task mà cây làm việc khác HEAD: sửa chưa commit (đã stage hay chưa) và file chưa theo dõi.
+function uncommitted(root, files) {
+  const want = new Set(files);
+  const run = (args) => {
+    try {
+      return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').map((l) => l.trim()).filter(Boolean);
+    } catch {
+      return [];
+    }
+  };
+  const changed = [...run(['-c', 'core.quotePath=false', 'diff', '--name-only', 'HEAD', '--', '.']), ...run(['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', '--full-name'])];
+  return [...new Set(changed.filter((p) => want.has(p)))].sort();
 }

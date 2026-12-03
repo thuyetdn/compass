@@ -16,7 +16,8 @@ import { hint } from '../lib/report.mjs';
 import { resolveSource, resolvePrBase, resolveCommit, checkRef, dropFetched, mergeBase, commitMessages, prDiff, withWorktree, prKey, isAncestor } from '../lib/pr-source.mjs';
 import { code } from '../lib/convention-draft.mjs';
 import { pendingLine } from '../lib/repo-conventions.mjs';
-import { briefIdFor, briefId, sameSubject } from './review.mjs';
+import { briefIdFor, briefId, sameSubject, reviewCommand } from './review.mjs';
+import { validateTaskId } from '../lib/paths.mjs';
 
 export { prKey };
 
@@ -30,6 +31,7 @@ const TAIL_CHARS = 16 * 1024;
 
 const USAGE = [
   'Dùng: compass pr <số PR | nhánh | sha> [--base=<nhánh>] [--spec=<file>] [--run-tests] [--preflight] [--since=<sha>]',
+  '      compass pr <số PR | nhánh | sha> --task=<id> [--base=<nhánh>]',
   '',
   '  <số PR>       PR trên GitHub, lấy bằng git fetch từ origin (không cần gh)',
   '  --base        nhánh để so; mặc định origin/HEAD, rồi main, rồi master',
@@ -37,6 +39,7 @@ const USAGE = [
   '  --run-tests   chạy test của PR — tức là chạy code của người viết PR trên máy này',
   '  --preflight   chạy lệnh "preflight" của config nhánh gốc trên code của PR, trước khi sinh brief',
   '  --since       chỉ soi thay đổi từ <sha> tới đầu PR, kèm findings của báo cáo lần trước',
+  '  --task        PR của chính bạn: chạy vòng 1 gate review của task <id> trên PR, ghi vào sổ cái của task',
 ].join('\n');
 
 // `compass pr` là một lệnh, không phải gate của task nào: nó không ghi sổ gate, và
@@ -380,8 +383,16 @@ export function prCommand(options) {
   }
 }
 
-function reviewPr({ cwd, ref, base = null, specFile = null, runTests = false, preflight = false, since = null, warned = false, contextOf = collectContext }) {
+function reviewPr({ cwd, ref, base = null, specFile = null, runTests = false, preflight = false, since = null, warned = false, contextOf = collectContext, task = null }) {
   if (!ref) return { exitCode: 2, output: USAGE };
+  // CP-131: `--task` là PR của chính người viết: spec của task là ý định, gate test và preflight của task chạy test.
+  if (task !== null) {
+    const clash = [[specFile !== null, '--spec'], [since !== null, '--since'], [runTests, '--run-tests'], [preflight, '--preflight']].filter(([on]) => on).map(([, flag]) => flag);
+    if (clash.length) return { exitCode: 2, output: prFail([`--task không đi cùng ${clash.join(', ')}: spec của task là ý định soi, và gate test, preflight của task tự chạy test.`]) };
+    if (task === '') return { exitCode: 2, output: prFail(['--task cần một task id: --task=<id>.']) };
+    const valid = validateTaskId(task);
+    if (!valid.ok) return { exitCode: 2, output: prFail([valid.reason]) };
+  }
 
   const located = locate(cwd);
   if (!located) return { exitCode: 2, output: 'Không tìm thấy .compass/config.json.' };
@@ -422,6 +433,22 @@ function reviewPr({ cwd, ref, base = null, specFile = null, runTests = false, pr
     if (!isAncestor(repo, fork, sinceSha)) {
       return { exitCode: 2, output: prFail([`--since=${since}: ${sinceSha.slice(0, 7)} nằm trước điểm rẽ ${fork.slice(0, 7)} của ${source.label} khỏi ${baseRes.label} — diff sẽ gồm cả việc của nhánh gốc. Dùng điểm rẽ hay một commit của PR.`]) };
     }
+  }
+
+  if (task !== null) {
+    if (nested) return { exitCode: 2, output: prFail(['compass pr --task chưa hỗ trợ task có repo con mang git riêng.']) };
+    const quote = (v) => (/^[\w./:@+=,#-]+$/.test(v) ? v : JSON.stringify(v));
+    return reviewCommand({
+      cwd: root,
+      taskId: task,
+      pr: {
+        label: source.label,
+        sha: source.sha,
+        fork,
+        messages: commitMessages(repo, fork, source.sha),
+        rerun: `compass pr ${quote(ref)}${base ? ` --base=${quote(base)}` : ''} --task=${task}`,
+      },
+    });
   }
 
   let ticket = null;

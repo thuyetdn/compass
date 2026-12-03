@@ -198,6 +198,8 @@ một hạn `prTestTimeout` giây, mặc định 20 phút; quá hạn thì cả 
 
 Brief vòng 1 của gate `review` và brief của `compass pr` có mục `## Tình huống thật cần dò`: tám tình huống review chéo hay bắt mà spec bỏ sót (đăng nhập thật bằng từng vai trò, router không phân biệt hoa thường, redirect sau khi đăng nhập, đổi tài khoản không reload, modal hay drawer đang mở sẵn, dữ liệu từng môi trường, runbook và thứ tự deploy, codegen và quy ước import). Người soi xét từng mục với diff và báo lỗi theo một trong mười tiêu chí; không có tiêu chí riêng. Vòng kiểm tra bản sửa và vòng spec-delta không có mục này.
 
+**PR của chính bạn:** `compass pr <số PR | nhánh> --task=<id>` chạy vòng 1 của gate `review` cho task `<id>` trên PR, bằng đúng brief mà `compass review <id>` sẽ dựng (spec, AC, rubric, lens, mutant sống, tình huống thật), cộng mục `## Pull request` nêu đầu PR, điểm rẽ và commit message. Đầu PR phải là `HEAD`, và file của task không được có thay đổi chưa commit. Người soi nộp xong thì chạy lại đúng lệnh đó: kết quả thành vòng 1 trong sổ cái của task, rồi `compass review <id>`, `check` và `done` đi tiếp từ đó (code đổi thì sang vòng kiểm tra bản sửa). Brief PR chưa được chấm thì `compass review <id>` không ghi đè nó mà in lệnh chấm. `--task` không đi cùng `--spec`, `--since`, `--run-tests` hay `--preflight`, chỉ thay vòng 1, và chưa hỗ trợ task có repo con mang git riêng.
+
 `--preflight` chạy lệnh `"preflight"` của cùng config đó (nhánh gốc, không bao giờ của PR) trong worktree
 của PR trước khi sinh brief, sau một lời cảnh báo như `--run-tests`. Worktree chưa cài gì, nên `prSetup`
 chạy trước (một lần, dù có cả `--run-tests`), và mỗi lệnh preflight cũng bị giới hạn bởi `prTestTimeout`. Lệnh đỏ thì không có brief, và
