@@ -15,6 +15,7 @@ import path from 'node:path';
 import { testCommand } from '../commands/test.mjs';
 import { readGate } from '../lib/gate-store.mjs';
 import { extractRanIds } from '../lib/test-parser.mjs';
+import { exemptAll } from './helpers/red-first.mjs';
 
 // Tên test thật, chép từ examples/todo/test/App.test.jsx.
 const TD001_TESTS = [
@@ -78,7 +79,8 @@ const TAP_H1 = vitestTap([
   { file: 'test/ClearDone.test.jsx', tests: TD002_MAIN },
 ]);
 
-function specFor(taskId, ids, { extra = '' } = {}) {
+const specFor = (...a) => exemptAll(specForRaw(...a));
+function specForRaw(taskId, ids, { extra = '' } = {}) {
   const rows = ids.map((id) => {
     const lop = id.startsWith('EC') ? 'Edge' : id.startsWith('E') ? 'Error'
       : id.startsWith('V') ? 'Validation' : id.startsWith('S') ? 'Security' : 'Happy';

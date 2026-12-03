@@ -13,6 +13,7 @@ import { reviewCommand } from '../commands/review.mjs';
 import { knowledgeCommand } from '../commands/knowledge.mjs';
 import { measureGrowth } from './helpers/growth.mjs';
 import { coverageFor, briefIdIn } from './helpers/review.mjs';
+import { exemptAll } from './helpers/red-first.mjs';
 
 // CP-120 — issue #10 mục 1–3: mã băm nguồn của một task chỉ phủ repo trong Phạm vi, đọc blob id
 // từ index của git thay vì đọc từng file, phủ script test trong `.compass/`, và chạy hai lần mỗi check.
@@ -44,7 +45,8 @@ const LAYER = { H: 'Happy', V: 'Validation', E: 'Error', EC: 'Edge', S: 'Securit
 const FIX_CASES = ['H1', 'H2'];
 const S_CASES = ['H1', 'H2', 'H3', 'H4', 'H5', 'V1', 'V2', 'E1', 'E2', 'EC1', 'EC2', 'S1', 'S2'];
 const OK = (cases) => `node -e "${cases.map((id, i) => `console.log('ok ${i + 1} - T-1-${id} x')`).join(';')}"`;
-const SPEC = ({ type = 'fix', scope = 'a/', head = '', cases = FIX_CASES } = {}) => `# T-1: Hash
+const SPEC = (o) => exemptAll(SPEC_RAW(o));
+const SPEC_RAW = ({ type = 'fix', scope = 'a/', head = '', cases = FIX_CASES } = {}) => `# T-1: Hash
 Loại: ${type}
 ${scope === null ? '' : `Phạm vi: ${scope}\n`}${head}
 ## Mục tiêu

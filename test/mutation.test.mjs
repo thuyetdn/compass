@@ -13,6 +13,7 @@ import { statusCommand } from '../commands/status.mjs';
 import { buildBrief } from '../lib/review-brief.mjs';
 import { candidates, spread, mutateLine, mutantSection } from '../lib/mutation.mjs';
 import { withinBudget } from './helpers/timing.mjs';
+import { exemptAll } from './helpers/red-first.mjs';
 
 // CP-109 — issue #7, đợt 3, mục 9: gate mutation trên dòng đã đổi, mutant sống giao người soi.
 
@@ -42,7 +43,8 @@ function commit(dir, msg) {
 const LAYER = { H: 'Happy', V: 'Validation', E: 'Error', EC: 'Edge', S: 'Security', P: 'Performance' };
 const CASES = ['H1', 'H2', 'H3', 'V1', 'V2', 'E1', 'E2', 'EC1', 'EC2', 'S1', 'S2', 'H4', 'H5'];
 
-const SPEC = ({ type = 'feature-s', head = '', scope = 'src/' } = {}) => `# T-1: Bộ so sánh
+const SPEC = (o) => exemptAll(SPEC_RAW(o));
+const SPEC_RAW = ({ type = 'feature-s', head = '', scope = 'src/' } = {}) => `# T-1: Bộ so sánh
 Loại: ${type}
 Phạm vi: ${scope}
 ${head}

@@ -1,8 +1,9 @@
+import { exemptionSection } from '../lib/red-first.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { findRoot, specPath, taskDir, evidenceDir, validateTaskId, configPath } from '../lib/paths.mjs';
-import { buildBrief, buildVerifyBrief, openFindingsText, briefSubject, secretsPublicSection, briefSecretsPublic, linkedNote, lensSection, mutationLensSection } from '../lib/review-brief.mjs';
+import { fenceFor, buildBrief, buildVerifyBrief, openFindingsText, briefSubject, secretsPublicSection, briefSecretsPublic, linkedNote, lensSection, mutationLensSection } from '../lib/review-brief.mjs';
 import { parseSecretsPublic, secretsPublicFromText, normalisePath } from '../lib/secrets-scan.mjs';
 import { parseFindings, formatFinding, checkCoverage, checkRubric, openFindings, chainOf, RUNGS_NEEDING_TEST, lensConfig, readFindingsSource, requiredLenses } from '../lib/findings.mjs';
 import { unitsOf, snapshot, snapshotAlive, fixDiff, parseHunks } from '../lib/review-rounds.mjs';
@@ -267,6 +268,8 @@ function reviewOnce({ cwd, taskId }, notes) {
   };
   // Spec trong brief và trong id brief, không gồm quyết định của người sau vòng soi (CP-106).
   const specForBrief = () => specForReview(readFileSync(file, 'utf8'));
+  // CP-129: dòng Xanh từ đầu của spec, cho mọi brief (vòng 1, verify, spec-delta).
+  const exemptionsOf = () => exemptionSection(readFileSync(file, 'utf8'), spec.testCases, fenceFor);
   // Sự thật môi trường của spec và migration trong diff, đặt ngay trên diff (CP-108). Vào
   // id brief như ngữ cảnh; không có gì thì rỗng, id và brief như trước.
   const globs = migrationGlobs(root, spec);
@@ -330,6 +333,7 @@ function reviewOnce({ cwd, taskId }, notes) {
         ...lensesOf(specDiff === null ? 'verify' : 'spec-delta', priors),
         specDiff, history,
         requirements: spec.sections.get(REQ_SECTION) ?? '',
+        exemptions: exemptionsOf(),
       }),
     };
   };
@@ -424,6 +428,7 @@ function reviewOnce({ cwd, taskId }, notes) {
     rubric: true,
     // AC của ticket đặt trên spec (CP-128). Spec không có mục thì rỗng, brief như cũ.
     requirements: spec.sections.get(REQ_SECTION) ?? '',
+    exemptions: exemptionsOf(),
   });
 
   // Phase two: an agent has answered, so read the verdict — but only if the

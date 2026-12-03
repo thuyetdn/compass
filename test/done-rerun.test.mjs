@@ -15,6 +15,7 @@ import { walkSpecReview } from './helpers/spec-review.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
 import { taskSourceHash } from '../lib/task-hash.mjs';
+import { exemptAll } from './helpers/red-first.mjs';
 
 // CP-123 — issue #11 mục 1–2: `done` tự chạy lại gate máy đã cũ, và `test --only` chạy vài case mà
 // không ghi bằng chứng.
@@ -31,7 +32,8 @@ function commit(dir, msg = 'work') {
 }
 
 const LAYER = { H: 'Happy', V: 'Validation', E: 'Error', EC: 'Edge', S: 'Security', P: 'Performance' };
-const SPEC = ({ type = 'fix', cases = ['H1', 'H2'] } = {}) => `# T-1: Rerun
+const SPEC = (o) => exemptAll(SPEC_RAW(o));
+const SPEC_RAW = ({ type = 'fix', cases = ['H1', 'H2'] } = {}) => `# T-1: Rerun
 Loại: ${type}
 Phạm vi: src/
 

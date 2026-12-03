@@ -68,7 +68,12 @@ vòng `spec-delta`, người soi chỉ xét câu vừa đổi trên code hiện 
 `behaviour`) kèm lý do.
 
 Muốn chạy nhanh vài case lúc đang sửa thì khai `"testOnly"` trong config và gõ
-`compass test <id> --only H1,V2`. Lần chạy đó không tính là bằng chứng.
+`compass test <id> --only H1,V2`. Lần chạy đó không tính là kết quả gate, nhưng case nào đỏ thì được ghi lại.
+
+Từ `bug` trở lên, gate test đòi bằng chứng đỏ-trước: mỗi case phải từng đỏ trong một lần chạy Compass ghi lại
+rồi mới xanh. Viết test trước, chạy `compass test <id> --only H1` thấy đỏ, rồi mới viết code. Case xanh ngay từ
+đầu vì kiểm tra tương thích ngược hay chặn hồi quy thì ghi vào spec `Xanh từ đầu: <ID> — <lý do>`; người soi code
+chấm lý do đó. Task có bản ghi test từ bản Compass trước được miễn.
 
 `done` băm lại code của task và so với bản ghi gate: sửa code sau khi gate xanh thì bằng chứng cũ. Gate máy cũ
 thì `done` tự chạy lại `check` (xem dưới); còn lại thì

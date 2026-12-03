@@ -993,8 +993,13 @@ thật (chạy lại phải dựng dev server và trình duyệt, kể cả khi 
 ### Chạy vài case trong vòng sửa: `test --only`
 
 `compass test <id> --only H1,V2` chạy riêng các case đó và in từng case pass, fail hay không thấy. Nó
-**không ghi bản ghi gate, `test.log` hay evidence nào**: một lần chạy một phần không chứng minh được task
-xanh trên bản code cuối, nên `done` và `review` vẫn đòi gate `test` chạy đủ.
+**không ghi bản ghi gate hay `test.log`**: một lần chạy một phần không chứng minh được task
+xanh trên bản code cuối, nên `done` và `review` vẫn đòi gate `test` chạy đủ. Nó chỉ ghi case nào đỏ, làm bằng
+chứng đỏ-trước (mục dưới).
+
+### Bằng chứng đỏ-trước
+
+Task `bug`, `feature-s`, `feature-m`, `feature-l` cần bằng chứng đỏ-trước: mỗi case phải từng đỏ trong một lần chạy Compass ghi lại, trước khi xanh. Gate `test`, `check` và `compass test <id> --only H1` đều ghi id của case mà test của task đỏ (dòng `not ok`, `✖`, `✗`, `×`, `✕`, `FAIL`; dòng skip hay todo không tính), kèm thời điểm lần đỏ đầu tiên, vào khe `red-first` có chữ ký của `gate.json`. Suite xanh, đủ case, mà còn case chưa từng đỏ thì gate `test` đỏ và nêu tên case. Vòng làm đúng: viết test, chạy `--only` thấy đỏ, rồi mới viết code. Case xanh ngay từ đầu vì kiểm tra tương thích ngược hay chặn hồi quy thì thêm vào spec dòng `Xanh từ đầu: H3, EC2 — <lý do>`; gate `spec` đỏ khi dòng nêu case không có hay thiếu lý do, và mọi brief review có mục `## Case xanh từ đầu` để người soi chấm lý do (lý do không đứng được là finding `tests`). Task `fix` và task `Kiểm tra bằng: mắt` không bị phán. Task có bản ghi `test` từ bản Compass trước (chưa có khe `red-first`) được miễn, gate in một dòng ℹ. Khe `red-first` bị sửa tay hay chép từ task khác thì gate bỏ nó và in `⚠`; `done` cũng báo khe đó. Gate mutation không ghi lần đỏ. Giới hạn: Compass đọc dòng reporter, nên một test cố in dòng fail giả cho case khác lừa được nó; người soi thấy chuyện đó trong diff. Luật này nằm trong gate, không cần nạp skill TDD nào.
 
 Compass không biết mỗi runner chọn test thế nào, nên dự án khai lệnh `"testOnly"` (ở gốc, hay trong từng
 repo của `repos`). `{pattern}` trong lệnh thành một regex khớp tên test `<task id>-<ID>` của các case đã

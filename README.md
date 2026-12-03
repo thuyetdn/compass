@@ -105,8 +105,16 @@ Lúc này bạn biết chính xác việc còn thiếu gì — không phải đo
 
 `done` tự chạy lại các gate máy đã cũ vì code hay config đổi (`knowledge`, `secrets`, `convention`,
 `preflight`, `test`, `mutation`), rồi mới phán; không bao giờ tự chạy lại `review`. Trong vòng sửa,
-`compass test <id> --only H1,V2` chạy riêng vài case bằng lệnh `"testOnly"` bạn khai, và không ghi bằng
-chứng nào.
+`compass test <id> --only H1,V2` chạy riêng vài case bằng lệnh `"testOnly"` bạn khai. Nó không ghi kết quả
+gate, chỉ ghi case nào đỏ.
+
+**Đỏ-trước** (task `bug` và `feature-*`): mỗi case phải từng đỏ trong một lần chạy Compass ghi lại, trước khi
+xanh. Viết test trước, chạy `compass test <id> --only H1` thấy nó đỏ, rồi mới viết code; gate `test` và
+`check` cũng ghi lần đỏ. Suite xanh mà còn case chưa từng đỏ thì gate `test` đỏ và nêu tên case. Case xanh ngay
+từ đầu vì kiểm tra tương thích ngược hay chặn hồi quy thì thêm vào spec dòng `Xanh từ đầu: <ID> — <lý do>`; brief
+review liệt kê dòng đó để người soi chấm lý do. Task có bản ghi test từ bản Compass trước được miễn, kèm một
+dòng ℹ. Compass đọc dòng reporter, nên một test cố in dòng fail giả cho case khác lừa được nó: người soi thấy
+chuyện đó trong diff.
 
 Sửa code sau khi gate xanh thì bằng chứng nói về bản cũ: `done` tự chạy lại gate máy, hay đỏ khi task có
 review (xem dưới). Bằng chứng chỉ theo các repo

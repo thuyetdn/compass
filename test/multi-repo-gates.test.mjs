@@ -31,6 +31,7 @@ import { initRepo } from './helpers/git-repo.mjs';
 import { playReviewer } from './helpers/review.mjs';
 import { withinBudget, withDeadline, readMarker } from './helpers/timing.mjs';
 import { approveConventions } from './helpers/conventions.mjs';
+import { exemptAll } from './helpers/red-first.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PNG_URL = pathToFileURL(path.join(ROOT, 'lib', 'png.mjs')).href;
@@ -40,7 +41,8 @@ const PNG_URL = pathToFileURL(path.join(ROOT, 'lib', 'png.mjs')).href;
 const IDS = ['H1', 'H2', 'H3', 'V1', 'V2', 'V3', 'E1', 'E2', 'X1', 'X2', 'X3', 'S1', 'S2'];
 const LOP = { H: 'Happy', V: 'Validation', E: 'Error', X: 'Edge', S: 'Security' };
 
-function specText({ type = 'feature-s', scope = 'be/src, fe/src' } = {}) {
+const specText = (o) => exemptAll(specTextRaw(o));
+function specTextRaw({ type = 'feature-s', scope = 'be/src, fe/src' } = {}) {
   const rows = IDS.map((id, i) => `| ${id} | ${LOP[id[0]]} | Case ${i + 1} | Đúng | P0 |`);
   return [
     '# T-1: Đụng nhiều repo',

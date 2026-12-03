@@ -11,6 +11,7 @@ import { statusCommand } from '../commands/status.mjs';
 import { gatePath } from '../lib/paths.mjs';
 import { readGate } from '../lib/gate-store.mjs';
 import { getSalt, signRecord } from '../lib/signature.mjs';
+import { exemptAll } from './helpers/red-first.mjs';
 
 const SPEC = `# T-1: Tiêu đề
 Loại: fix
@@ -843,7 +844,7 @@ ${rows.join('\n')}
     path.join(root, '.compass', 'config.json'),
     JSON.stringify({ test: cmd, ...extraConfig }),
   );
-  writeFileSync(path.join(root, '.compass', 'T-FM', 'spec.md'), spec);
+  writeFileSync(path.join(root, '.compass', 'T-FM', 'spec.md'), exemptAll(spec));
   // CP-128: spec feature-m chỉ xanh sau hai bước soi spec.
   walkSpecReview(root, 'T-FM');
   return root;

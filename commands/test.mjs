@@ -5,7 +5,8 @@ import { loadConfig } from '../lib/config.mjs';
 import { resolveReposForScope, reposForScope, repoDir, isInside } from '../lib/repos.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
 import { runCommand } from '../lib/test-runner.mjs';
-import { extractRanIds, compareWithSpec } from '../lib/test-parser.mjs';
+import { extractRanIds, compareWithSpec, failedIds } from '../lib/test-parser.mjs';
+import { recordSightings, RED_FIRST_TYPES, neverRed, parseExemptions, neverRedLines, LEGACY_NOTE, REJECTED_NOTE } from '../lib/red-first.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile, sha256 } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
@@ -42,7 +43,8 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
   const file = specPath(root, taskId);
   if (!existsSync(file)) return { exitCode: 2, output: `Không tìm thấy spec: ${file}` };
 
-  const spec = parseSpec(readFileSync(file, 'utf8'));
+  const specText = readFileSync(file, 'utf8');
+  const spec = parseSpec(specText);
   const specIds = spec.testCases.map((c) => c.id);
 
   // Nơi gọi không đưa danh sách repo thì tự nạp. `compass test <id>` gọi thẳng
@@ -106,6 +108,7 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
 
     writeGate(root, taskId, {
       gate: 'test',
+      redFirst: true,
       command: null,
       exitCode: 0,
       verifyBy: spec.verifyBy,
@@ -180,12 +183,23 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
   const comparison = compareWithSpec(specIds, extracted.ran);
 
   const suiteOk = run.exitCode === 0 && run.failure === null;
-  const ok = suiteOk && comparison.ok;
+  // CP-129: ghi lần đỏ trước bản ghi `test` của lần này, rồi phán đỏ-trước khi mọi thứ khác đã xanh.
+  const red = recordSightings(root, taskId, failedIds(run.output, specIds, { taskId, knownTasks }));
+  const judged = RED_FIRST_TYPES.includes(spec.type) && !red.legacy;
+  const never = suiteOk && comparison.ok && judged ? neverRed(specIds, red.seen, parseExemptions(specText).ids) : [];
+  const ok = suiteOk && comparison.ok && never.length === 0;
+  const redNotes = [
+    ...(red.rejected ? [`⚠ ${REJECTED_NOTE}`] : []),
+    ...(red.legacy && RED_FIRST_TYPES.includes(spec.type) ? [`ℹ ${LEGACY_NOTE}`] : []),
+  ];
+  const redPrefix = redNotes.length ? `${redNotes.join('\n')}\n` : '';
 
   writeGate(root, taskId, {
     gate: 'test',
+    redFirst: true,
     command: lenh,
     exitCode: ok ? 0 : 1,
+    ...(never.length ? { neverRed: never } : {}),
     suiteExitCode: run.exitCode,
     suiteFailure: run.failure,
     signal: run.signal,
@@ -210,8 +224,11 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
   if (ok) {
     return {
       exitCode: 0,
-      output: pass('test', `${extracted.ran.length}/${specIds.length} test cases đã chạy`),
+      output: redPrefix + pass('test', `${extracted.ran.length}/${specIds.length} test cases đã chạy`),
     };
+  }
+  if (never.length) {
+    return { exitCode: 1, output: redPrefix + fail('test', neverRedLines(taskId, never)) };
   }
 
   const lines = [];
@@ -310,15 +327,16 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
 
   return {
     exitCode: 1,
-    output: [fail('test', lines), '', ...hints].join('\n'),
+    output: redPrefix + [fail('test', lines), '', ...hints].join('\n'),
   };
 }
 
 // ---------------------------------------------------------------- CP-123: `compass test <id> --only <ids>`
 //
 // Chạy vài case của task trong vòng sửa, bằng lệnh `testOnly` dự án khai, rồi in kết quả từng case.
-// Không ghi bản ghi gate, `test.log` hay evidence nào: một lần chạy một phần không chứng minh được
-// task xanh trên bản code cuối, nên `done` và `review` vẫn đòi gate `test` chạy đủ.
+// Không ghi bản ghi `test` hay `test.log`: một lần chạy một phần không chứng minh được task xanh trên bản
+// code cuối, nên `done` và `review` vẫn đòi gate `test` chạy đủ. Nó chỉ ghi các case đỏ vào bản ghi
+// `red-first` (CP-129).
 
 const ONLY_HELP = [
   'Khai "testOnly" trong .compass/config.json (ở gốc, hay trong từng repo của "repos"): lệnh chạy riêng',
@@ -393,6 +411,9 @@ export function testOnlyCommand({ cwd, taskId, only }) {
   const got = extractRanIds(output, chosen, { taskId, knownTasks, repoNames: declaredTargets.map((t) => t.name).filter(Boolean) });
   const ran = new Set(got.ran);
   const failed = new Set(got.seenOnNonPassLines);
+  // CP-129, AC-5: lần đỏ của --only cũng là bằng chứng đỏ-trước. Chỉ ghi lần đỏ, không ghi kết quả gate.
+  const sighted = failedIds(output, chosen, { taskId, knownTasks });
+  const red = recordSightings(root, taskId, sighted);
   const verdicts = chosen.map((id) => {
     if (ran.has(id)) return `  ${id}: pass`;
     exitCode = 1;
@@ -403,8 +424,10 @@ export function testOnlyCommand({ cwd, taskId, only }) {
     output: [
       output.trimEnd(),
       '',
-      `compass test ${taskId} --only ${chosen.join(',')} — chạy riêng ${chosen.length} case, không ghi bằng chứng:`,
+      `compass test ${taskId} --only ${chosen.join(',')} — chạy riêng ${chosen.length} case, không ghi kết quả gate:`,
       ...verdicts,
+      ...(sighted.length ? [`Đã ghi lần đỏ (bằng chứng đỏ-trước): ${sighted.join(', ')}.`] : []),
+      ...(red.rejected ? [`⚠ ${REJECTED_NOTE}`] : []),
       '',
       hint(`Không tính là bằng chứng: done vẫn cần gate test chạy đủ trên bản code cuối (compass check ${taskId}).`),
       ...(missing.length ? ['', `Chưa khai "testOnly" cho ${who(missing)}: case của repo đó chưa chạy.`, ...ONLY_HELP] : []),

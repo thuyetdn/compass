@@ -36,7 +36,12 @@ Gate đỏ thì sửa rồi chạy lại `compass check`. Không bỏ qua, khôn
 gate máy, hay đỏ và bảo chạy lại `compass check` khi task có review.
 `compass done` tự chạy lại các gate máy đã cũ (không bao giờ chạy lại `review`, `ui`, `visual`, và không
 chạy khi spec đổi); `--no-rerun` để tắt. Trong vòng sửa, `compass test <id> --only H1,V2` chạy riêng vài case
-bằng lệnh `"testOnly"` của config. Nó không ghi bằng chứng, nên `done` vẫn cần gate `test` chạy đủ.
+bằng lệnh `"testOnly"` của config. Nó không ghi kết quả gate, nên `done` vẫn cần gate `test` chạy đủ.
+
+Đỏ-trước, từ `bug`: mỗi case phải từng đỏ trong một lần chạy Compass ghi lại (gate `test`, `check`, hay
+`compass test <id> --only H1`) rồi mới xanh; không thì gate `test` đỏ. Viết test, chạy `--only` thấy đỏ, rồi
+mới viết code. Case xanh ngay từ đầu vì kiểm tra tương thích ngược hay chặn hồi quy thì ghi vào spec
+`Xanh từ đầu: <ID> — <lý do>`; người soi chấm lý do đó. Không cần skill TDD nào: luật nằm trong gate.
 Bằng chứng chỉ theo code của các repo trong `Phạm vi` (cộng file không thuộc repo nào, và script
 trong `.compass/` mà lệnh test chạy): sửa ở repo khác không làm nó cũ. Hai task chung một repo thì chung
 bằng chứng, nên làm song song thì tách worktree. Nâng cấp Compass lên bản đổi cách băm thì chạy thêm một
