@@ -23,6 +23,8 @@ const USAGE = `compass — quy trình có bằng chứng
 
 Dùng:
   compass init <id> --type=<fix|bug|feature-s|feature-m|feature-l>
+  compass init <id> --type=<loại> --from=<id gốc> --findings=<reported.json>
+                                       task sửa PR: findings của người soi chéo thành vòng 1
   compass init --multi                 dò các repo con, dựng config nhiều repo
   compass spec <id>
   compass knowledge [id] [--sync] [--page]
@@ -99,7 +101,11 @@ async function main() {
       case 'init':
         result = flags.multi === true
           ? initMultiCommand({ cwd, taskId })
-          : initCommand({ cwd, taskId, type: flags.type });
+          : initCommand({
+            cwd, taskId, type: flags.type,
+            from: flags.from === undefined ? null : (typeof flags.from === 'string' ? flags.from : ''),
+            findings: flags.findings === undefined ? null : (typeof flags.findings === 'string' ? flags.findings : ''),
+          });
         break;
       case 'spec':
         result = specCommand({ cwd, taskId });

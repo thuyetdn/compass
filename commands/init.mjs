@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findRoot, compassDir, taskDir, specPath, configPath, validateTaskId } from '../lib/paths.mjs';
@@ -12,6 +12,9 @@ import { ensureCompassGitignore } from '../lib/signature.mjs';
 import { conventionStatus } from '../lib/convention-draft.mjs';
 import { detectRepos } from '../lib/repo-detect.mjs';
 import { REAL_WORLD_ITEMS } from '../lib/spec-sections.mjs';
+import { checkCrossText, writeCrossRecord } from '../lib/cross-review.mjs';
+import { readLedger, specKeyOf } from '../lib/review-ledger.mjs';
+import { parseSpec } from '../lib/spec-parser.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = path.join(here, '..', 'templates', 'spec.md');
@@ -91,7 +94,7 @@ function gitignoreLine(root, taskId, { state, added = [] }) {
   return null;
 }
 
-export function initCommand({ cwd, taskId, type }) {
+export function initCommand({ cwd, taskId, type, from = null, findings = null }) {
   if (!taskId) {
     return { exitCode: 2, output: 'Thiếu task id.\nDùng: compass init <id> --type=<loại>' };
   }
@@ -100,6 +103,7 @@ export function initCommand({ cwd, taskId, type }) {
   if (!validation.ok) {
     return { exitCode: 2, output: validation.reason };
   }
+  if (from !== null || findings !== null) return initFromCross({ cwd, taskId, type, from, findings });
 
   if (!type) {
     return {
@@ -178,6 +182,70 @@ export function initCommand({ cwd, taskId, type }) {
   return {
     exitCode: 0,
     output: lines.join('\n'),
+  };
+}
+
+// `compass init <mới> --type=<loại> --from=<id> --findings=<reported.json>` (CP-132): task sửa PR. Kiểm tra mọi
+// thứ trước khi ghi: task gốc, loại có gate review, file findings qua rubric vòng 1. Spec đã có dòng
+// `Từ task: <id>` mà sổ cái chưa có vòng nào thì chỉ nhập lại bản ghi review chéo, không đụng spec.
+function initFromCross({ cwd, taskId, type, from, findings }) {
+  if (from === null || from === '') return { exitCode: 2, output: '--findings cần --from=<task gốc>: task mà người soi chéo đã soi PR của nó.' };
+  if (findings === null || findings === '') return { exitCode: 2, output: '--from cần --findings=<reported.json>: file kết quả compass pr của người soi chéo.' };
+  const fromCheck = validateTaskId(from);
+  if (!fromCheck.ok) return { exitCode: 2, output: `--from: ${fromCheck.reason}` };
+  const root = findRoot(cwd);
+  if (!root) return { exitCode: 2, output: 'Không tìm thấy .compass/config.json: task sửa PR cần dự án Compass có task gốc.' };
+  const originSpec = specPath(root, from);
+  if (!existsSync(originSpec)) return { exitCode: 2, output: `Task gốc ${from} không có spec: ${originSpec}` };
+
+  const file = path.resolve(cwd, findings);
+  if (!existsSync(file)) return { exitCode: 2, output: `Không thấy file findings: ${file}` };
+  if (statSync(file).isDirectory()) return { exitCode: 2, output: `${file} là thư mục, không phải file findings.` };
+  const text = readFileSync(file, 'utf8');
+  const checked = checkCrossText(text);
+  if (!checked.ok) {
+    return { exitCode: 2, output: [`File findings ${file} không dùng được:`, ...checked.errors.map((e) => `  ${e}`)].join('\n') };
+  }
+  const summary = `Nhận ${checked.record.length} finding của review chéo (brief ${checked.brief}): ${checked.counts.fix} fix, ${checked.counts.kept} kept, ${checked.counts.info} Info.`;
+
+  const spec = specPath(root, taskId);
+  if (existsSync(spec)) {
+    const own = readFileSync(spec, 'utf8');
+    if (parseSpec(own).fromTask !== from) return { exitCode: 2, output: `Spec đã tồn tại: ${spec}` };
+    const ledger = readLedger(root, taskId, specKeyOf(own));
+    if (ledger.rounds.length) {
+      return { exitCode: 2, output: `Task ${taskId} đã có vòng ${ledger.rounds.at(-1).round} được chấm: không nhập lại findings của review chéo được nữa.` };
+    }
+    writeCrossRecord(root, taskId, { from, brief: checked.brief, findings: text });
+    return { exitCode: 0, output: [`Đã nhập lại findings của review chéo cho task ${taskId}; spec giữ nguyên.`, summary].join('\n') };
+  }
+
+  const rules = type ? rulesFor(type) : null;
+  if (rules && !rules.gates.includes('review')) {
+    return { exitCode: 2, output: `Loại ${type} không có gate review, nên task sửa PR không có vòng soi nào để nối findings của review chéo vào. Dùng feature-s trở lên.` };
+  }
+  let head;
+  try {
+    head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return { exitCode: 2, output: 'Không đọc được HEAD: task sửa PR lấy Gốc soi là đầu PR đang checkout.' };
+  }
+
+  const created = initCommand({ cwd, taskId, type });
+  if (created.exitCode !== 0) return created;
+  const scope = readFileSync(originSpec, 'utf8').match(/^Phạm vi:.*$/m)?.[0] ?? null;
+  const filled = readFileSync(spec, 'utf8').replace(/^Phạm vi:.*$/m, (line) => `${scope ?? line}\nTừ task: ${from}\nGốc soi: ${head}`);
+  writeFileSync(spec, filled);
+  writeCrossRecord(root, taskId, { from, brief: checked.brief, findings: text });
+  return {
+    exitCode: 0,
+    output: [
+      created.output.replace(/\n\n→[^\n]*$/, ''),
+      summary,
+      `Gốc soi: ${head.slice(0, 7)} (HEAD, đầu PR người soi chéo đã thấy). Đối chiếu id brief với báo cáo của người soi.`,
+      '',
+      hint(`Điền spec, rồi chạy: compass spec ${taskId}`),
+    ].join('\n'),
   };
 }
 

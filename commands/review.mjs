@@ -8,6 +8,7 @@ import { parseSecretsPublic, secretsPublicFromText, normalisePath } from '../lib
 import { parseFindings, formatFinding, checkCoverage, checkRubric, openFindings, chainOf, RUNGS_NEEDING_TEST, lensConfig, readFindingsSource, requiredLenses } from '../lib/findings.mjs';
 import { unitsOf, snapshot, snapshotAlive, fixDiff, parseHunks } from '../lib/review-rounds.mjs';
 import { readLedger, writeLedger, specKeyOf } from '../lib/review-ledger.mjs';
+import { readCrossRecord, crossRound } from '../lib/cross-review.mjs';
 import { collectContext } from '../lib/review-context.mjs';
 import { taskDiffSetup } from '../lib/task-diff.mjs';
 import { preflightProblems, environmentSection, migrationGlobs } from '../lib/preflight.mjs';
@@ -319,6 +320,47 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
   let rounds = ledger.rounds;
   const specChanged = ledger.specChanged ?? null;
 
+  // CP-132: task sửa PR. Sổ cái chưa có vòng nào dùng được thì vòng 1 là review chéo, dựng từ bản ghi `init`
+  // viết, với ảnh chụp là tree của Gốc soi (đầu PR người soi đã thấy). Không bao giờ làm lại vòng 1 đầy đủ, kể cả
+  // khi git gc dọn ảnh chụp của một vòng sau (F2 vòng 1): khi đó dựng lại vòng 1 từ bản ghi.
+  // `{ round }`, hay `{ exitCode, reason, problems, hints }` khi chưa dựng được.
+  const seedCross = () => {
+    const no = (exitCode, reason, problems, hints = []) => ({ exitCode, reason, problems, hints });
+    if (plan.units) return no(2, 'cross-multi-git', ['Task sửa PR chưa hỗ trợ dự án có repo con mang git riêng: vòng 1 của review chéo chỉ chụp được một git.']);
+    const cross = readCrossRecord(root, taskId, spec.fromTask);
+    if (!cross.ok) {
+      return no(2, 'cross-record-invalid', [cross.reason], [`Nhập lại findings của người soi chéo: compass init ${taskId} --from=${spec.fromTask} --findings=<reported.json>`]);
+    }
+    const rev = (ref) => execFileSync('git', ['rev-parse', ref], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    let head;
+    let tree;
+    let now;
+    try {
+      head = rev(`${spec.reviewBase}^{commit}`);
+      tree = rev(`${head}^{tree}`);
+      now = rev('HEAD');
+    } catch {
+      return no(2, 'cross-base-invalid', [`Không đọc được commit Gốc soi "${spec.reviewBase ?? ''}" của task sửa PR.`]);
+    }
+    const noFix = () => no(1, 'cross-no-fix', ['Chưa có bản sửa nào được commit từ Gốc soi (đầu PR người soi chéo đã thấy): chưa có gì để soi.'], [`Sửa các finding fix của review chéo, commit, rồi chạy lại: compass review ${taskId}`]);
+    if (head === now) return noFix();
+    early ??= setup.collect();
+    if (!early.ok) return no(2, 'cross-collect-failed', [early.reason]);
+    if (early.diff === '') return noFix();
+    return { round: crossRound({ record: cross.record, checked: cross.checked, specText: specRequirementText(readFileSync(file, 'utf8')), head, tree, files: early.files }) };
+  };
+  if (!rounds.length && spec.fromTask) {
+    const seeded = seedCross();
+    if (!seeded.round) {
+      writeGate(root, taskId, {
+        gate: 'review', exitCode: 1, reason: seeded.reason, checkedAt: new Date().toISOString(), specHash: hashFile(file),
+        briefHash: null, diffHash: null, findingCount: null, blockingCount: null,
+      });
+      return { exitCode: seeded.exitCode, output: [fail('review', seeded.problems), ...(seeded.hints.length ? ['', ...seeded.hints.map((h) => hint(h))] : [])].join('\n') };
+    }
+    rounds = [seeded.round];
+  }
+
   // CP-131: `compass pr --task` chỉ thay vòng 1, và chỉ khi code của PR là code của task.
   if (pr) {
     if (rounds.length) {
@@ -417,6 +459,13 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     const last = rounds.at(-1);
     const prevOfLast = rounds.at(-2) ?? null;
     if (!snapshotAlive(units, last.snapshot) || (prevOfLast && !snapshotAlive(units, prevOfLast.snapshot))) {
+      if (spec.fromTask && last.kind !== 'cross') {
+        notes.push(`Ảnh chụp code của vòng ${last.round} không còn trong git (git gc đã dọn) — dựng lại vòng 1 từ bản ghi review chéo.`);
+        const seeded = seedCross();
+        if (!seeded.round) return { ok: false, exitCode: seeded.exitCode, reason: seeded.problems.join('\n') };
+        rounds = [seeded.round];
+        return computeTarget(collected);
+      }
       notes.push(`Ảnh chụp code của vòng ${last.round} không còn trong git (git gc đã dọn) — soi lại từ vòng 1.`);
       rounds = [];
       return fullTarget(collected);
