@@ -14,6 +14,7 @@ import { validateSpec } from '../lib/spec-validator.mjs';
 import { buildBrief, buildVerifyBrief } from '../lib/review-brief.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { withinBudget } from './helpers/timing.mjs';
+import { noRealWorld } from './helpers/real-world.mjs';
 
 // CP-108 — issue #7, đợt 2: gate preflight (lệnh khai trong config, kiểm tra migration đã
 // áp bị sửa), và sự thật môi trường trong spec và brief.
@@ -408,7 +409,7 @@ test('CP-108-EC3 with no environment section and no migration in the diff the br
     taskId: 'T-1', spec: '# T-1\nLoại: feature-s\n', diff: 'diff --git a/x b/x\n+y\n', files: ['x'],
     briefId: 'abc123def456', base: '1234567890', baseFrom: 'spec', context: 'ngữ cảnh', rubric: true,
   };
-  assert.equal(buildBrief({ ...args, environment: '' }), before.buildBrief(args));
+  assert.equal(noRealWorld(buildBrief({ ...args, environment: '' })), before.buildBrief(args));
   const verify = { taskId: 'T-1', round: 2, spec: 's', diff: 'd', files: ['x'], briefId: 'abc', open: [] };
   assert.equal(buildVerifyBrief({ ...verify, environment: '' }), before.buildVerifyBrief(verify));
 

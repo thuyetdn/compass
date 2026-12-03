@@ -12,6 +12,7 @@ import { parseHunks, inHunk } from '../lib/review-rounds.mjs';
 import { writeLedger } from '../lib/review-ledger.mjs';
 import { verifyRecord, getSalt } from '../lib/signature.mjs';
 import { withinBudget } from './helpers/timing.mjs';
+import { noRealWorld } from './helpers/real-world.mjs';
 
 // CP-106: vòng soi hội tụ trong một hai vòng — findings v2, sổ cái có ký, vòng verify chỉ
 // kiểm tra bản sửa, rubric và giới hạn chuỗi sửa.
@@ -713,7 +714,7 @@ test('CP-106-EC8 the brief compass pr uses is byte-identical to the one before C
     briefId: 'abc123def456', base: '1234567890', baseFrom: 'spec', context: 'ngữ cảnh',
     findingsPath: '.git/compass/pr/pr-7/findings.json', rerun: 'compass pr 7', subject: 'một PR',
   };
-  assert.equal(buildBrief(args), before.buildBrief(args));
+  assert.equal(noRealWorld(buildBrief(args)), before.buildBrief(args));
 });
 
 // ---------------------------------------------------------------- Security

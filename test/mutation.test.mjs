@@ -14,6 +14,7 @@ import { buildBrief } from '../lib/review-brief.mjs';
 import { candidates, spread, mutateLine, mutantSection } from '../lib/mutation.mjs';
 import { withinBudget } from './helpers/timing.mjs';
 import { exemptAll } from './helpers/red-first.mjs';
+import { noRealWorld } from './helpers/real-world.mjs';
 
 // CP-109 — issue #7, đợt 3, mục 9: gate mutation trên dòng đã đổi, mutant sống giao người soi.
 
@@ -419,7 +420,7 @@ test('CP-109-EC5 with mutation not declared the review brief is byte-identical t
     taskId: 'T-1', spec: '# T-1\nLoại: feature-s\n', diff: 'diff --git a/x b/x\n+y\n', files: ['x'],
     briefId: 'abc123def456', base: '1234567890', baseFrom: 'spec', context: 'ngữ cảnh', rubric: true,
   };
-  assert.equal(buildBrief({ ...args, mutants: '' }), before.buildBrief(args));
+  assert.equal(noRealWorld(buildBrief({ ...args, mutants: '' })), before.buildBrief(args));
 
   const { root } = makeRepo({ mutation: undefined });
   put(root, 'src/a.js', TASK_A);

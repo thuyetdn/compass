@@ -12,6 +12,7 @@ import { buildBrief, buildVerifyBrief } from '../lib/review-brief.mjs';
 import { readFindingsSource } from '../lib/findings.mjs';
 import { coverageFor } from './helpers/review.mjs';
 import { withinBudget } from './helpers/timing.mjs';
+import { noRealWorld } from './helpers/real-world.mjs';
 
 // CP-111 — issue #7, đợt 3, mục 10 và 12: findings theo lens, `compass pr --preflight` và `--since`.
 
@@ -401,7 +402,7 @@ async function oldModules() {
 test('CP-111-EC1 with no lenses declared and findings.json only, briefs are byte-identical and review works as before', async () => {
   const before = (await oldModules()).brief;
   const args = { taskId: 'T-1', spec: '# T-1\n', diff: 'diff --git a/x b/x\n+y\n', files: ['x'], briefId: 'abc123def456', base: '1234567890', baseFrom: 'spec', context: 'c', rubric: true };
-  assert.equal(buildBrief({ ...args, lenses: '', previous: '' }), before.buildBrief(args));
+  assert.equal(noRealWorld(buildBrief({ ...args, lenses: '', previous: '' })), before.buildBrief(args));
   const verify = { taskId: 'T-1', round: 2, spec: 's', diff: 'd', files: ['x'], briefId: 'abc', open: [] };
   assert.equal(buildVerifyBrief({ ...verify, lenses: '' }), before.buildVerifyBrief(verify));
 
@@ -428,7 +429,7 @@ test('CP-111-EC3 compass pr without the new flags writes the same brief and repo
   const oldBrief = prBrief(root);
   rmSync(prDir(root), { recursive: true });
   assert.equal(pr(root).exitCode, 1);
-  assert.equal(prBrief(root), oldBrief);
+  assert.equal(noRealWorld(prBrief(root)), oldBrief);
   prAnswer(root);
   assert.equal(before.prCommand({ cwd: root, ref: 'feature' }).exitCode, 0);
   const oldReport = report(root);

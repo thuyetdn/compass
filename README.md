@@ -196,6 +196,8 @@ gốc (không từ PR, không từ bản chưa commit trên máy); cần cài g�
 trước (ví dụ `npm ci`) thì khai `"prSetup": "npm ci"` trong đó. Cả `prSetup` lẫn test dùng chung
 một hạn `prTestTimeout` giây, mặc định 20 phút; quá hạn thì cả cây tiến trình bị dừng.
 
+Brief vòng 1 của gate `review` và brief của `compass pr` có mục `## Tình huống thật cần dò`: tám tình huống review chéo hay bắt mà spec bỏ sót (đăng nhập thật bằng từng vai trò, router không phân biệt hoa thường, redirect sau khi đăng nhập, đổi tài khoản không reload, modal hay drawer đang mở sẵn, dữ liệu từng môi trường, runbook và thứ tự deploy, codegen và quy ước import). Người soi xét từng mục với diff và báo lỗi theo một trong mười tiêu chí; không có tiêu chí riêng. Vòng kiểm tra bản sửa và vòng spec-delta không có mục này.
+
 `--preflight` chạy lệnh `"preflight"` của cùng config đó (nhánh gốc, không bao giờ của PR) trong worktree
 của PR trước khi sinh brief, sau một lời cảnh báo như `--run-tests`. Worktree chưa cài gì, nên `prSetup`
 chạy trước (một lần, dù có cả `--run-tests`), và mỗi lệnh preflight cũng bị giới hạn bởi `prTestTimeout`. Lệnh đỏ thì không có brief, và

@@ -12,6 +12,7 @@ import { mutationCommand } from '../commands/mutation.mjs';
 import { requiredLenses } from '../lib/findings.mjs';
 import { coverageFor } from './helpers/review.mjs';
 import { withinBudget } from './helpers/timing.mjs';
+import { noRealWorld } from './helpers/real-world.mjs';
 
 // CP-126 — issue #13 mục 1, 3, 4: vòng verify chỉ đòi lens còn finding chờ sửa; lens `mutation` có giới
 // hạn trong brief; tài liệu gợi ý lens theo loại task.
@@ -255,7 +256,7 @@ test('CP-126-EC3 no lenses: the verify brief is byte-identical to the code at G�
 test('CP-126-EC4 lenses without mutation: the round-1 brief is byte-identical to the code at Gốc soi', async () => {
   const before = await oldBrief();
   const args = { taskId: 'T-1', spec: '# T-1\n', diff: 'diff --git a/x b/x\n+y\n', files: ['x'], briefId: 'abc123def456', base: '1234567890', baseFrom: 'spec', context: 'c', rubric: true, lenses: before.lensSection('T-1', ['matrix', 'deploy']), lensNames: ['matrix', 'deploy'] };
-  assert.equal(buildBrief({ ...args, lenses: lensSection('T-1', ['matrix', 'deploy']) }), before.buildBrief(args));
+  assert.equal(noRealWorld(buildBrief({ ...args, lenses: lensSection('T-1', ['matrix', 'deploy']) })), before.buildBrief(args));
   // Qua lệnh review thật (F2 vòng 1): không có lens tên mutation thì brief vòng 1 không có mục đó.
   const root = makeTask(LENSES);
   review(root);

@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { reviewCommand } from '../commands/review.mjs';
 import { buildBrief, buildVerifyBrief, lensSection } from '../lib/review-brief.mjs';
 import { coverageFor } from './helpers/review.mjs';
+import { noRealWorld } from './helpers/real-world.mjs';
 
 // CP-119 — issue #13 mục 2: khai lens thì câu "Cách nộp kết quả" nêu file của từng lens, không nêu findings.json.
 
@@ -64,8 +65,8 @@ async function oldBriefModule() {
 
 test('CP-119-V1 without lenses both briefs equal the briefs of the code at Gốc soi, byte for byte', async () => {
   const before = await oldBriefModule();
-  assert.equal(buildBrief(fullArgs), before.buildBrief(fullArgs));
-  assert.equal(buildBrief({ ...fullArgs, rubric: false }), before.buildBrief({ ...fullArgs, rubric: false }));
+  assert.equal(noRealWorld(buildBrief(fullArgs)), before.buildBrief(fullArgs));
+  assert.equal(noRealWorld(buildBrief({ ...fullArgs, rubric: false })), before.buildBrief({ ...fullArgs, rubric: false }));
   assert.equal(buildVerifyBrief(verifyArgs), before.buildVerifyBrief(verifyArgs));
   assert.match(buildBrief(fullArgs), /Ghi vào `\.compass\/T\/evidence\/findings\.json`/);
 });

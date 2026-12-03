@@ -1108,6 +1108,8 @@ compass pr feature/loc-quoc-gia      một nhánh, hay một sha
   --since=<sha>                      chỉ soi từ <sha> tới đầu PR, kèm findings của báo cáo lần trước
 ```
 
+Brief vòng 1 của gate `review` và brief của `compass pr` có mục `## Tình huống thật cần dò`: tám tình huống review chéo hay bắt mà spec bỏ sót (đăng nhập thật bằng từng vai trò, router không phân biệt hoa thường, redirect sau khi đăng nhập, đổi tài khoản không reload, modal hay drawer đang mở sẵn, dữ liệu từng môi trường, runbook và thứ tự deploy, codegen và quy ước import). Người soi xét từng mục với diff và báo lỗi theo một trong mười tiêu chí; không có tiêu chí riêng. Vòng kiểm tra bản sửa và vòng spec-delta không có mục này.
+
 Hai pha như gate `review`:
 
 1. `compass pr <ref>` sinh `.git/compass/pr/<key>/review-brief.md` rồi thoát mã 1. `<key>` là `pr-123`,

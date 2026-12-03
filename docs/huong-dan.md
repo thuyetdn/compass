@@ -249,6 +249,8 @@ sau `prSetup` nếu có khai (một lần cho cả preflight lẫn test, cùng h
 brief, và báo cáo nêu lệnh đỏ. `--since=<sha>` chỉ soi thay đổi từ `<sha>` tới đầu PR, kèm
 findings của báo cáo lần trước trong brief.
 
+Brief vòng 1 của gate `review` và brief của `compass pr` có mục `## Tình huống thật cần dò`: tám tình huống review chéo hay bắt mà spec bỏ sót (đăng nhập thật bằng từng vai trò, router không phân biệt hoa thường, redirect sau khi đăng nhập, đổi tài khoản không reload, modal hay drawer đang mở sẵn, dữ liệu từng môi trường, runbook và thứ tự deploy, codegen và quy ước import). Người soi xét từng mục với diff và báo lỗi theo một trong mười tiêu chí; không có tiêu chí riêng. Vòng kiểm tra bản sửa và vòng spec-delta không có mục này.
+
 Hai gate `ui` và `visual` cần `dev` và `devUrl` trong config. Repo không khai `devUrl` (backend
 chẳng hạn) thì `check` ghi bản ghi bỏ qua thay vì chạy.
 
