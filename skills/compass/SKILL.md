@@ -185,6 +185,7 @@ Test case phải có ID (`H1`, `V1`, `E1`, `EC1`, `S1`, `P1`), mô tả, và k�
 | Dòng | Khi nào | Gate làm gì |
 |---|---|---|
 | `Lệnh test: <lệnh>` | Task cần suite khác với cả dự án | Chạy lệnh đó thay lệnh trong config |
+| `Ảnh thiết kế: <ảnh>`, `Hệ số scale: <số> — <cách đo>` | Task có ảnh thiết kế | Gate `spec` đòi hệ số đã đo, ảnh có thật trong dự án |
 | `Kiểm tra bằng: mắt` | Việc sửa tài liệu, đổi config — không có test tự động | Nói thẳng nó không đo gì, vẫn đòi bảng case |
 | `Soi đến: <sha>` | Task nằm giữa lịch sử nhánh, có commit của việc khác đến sau nó | Gate `review` dừng diff ở commit đó và chỉ giữ file trong `Phạm vi:` |
 | `Dùng .env: <lý do>` | Task thật sự cần đọc file `.env` | Gate `secrets` cho phép **đọc**, vẫn chặn commit file `.env` |
@@ -615,6 +616,30 @@ Mỗi hàng đủ ba ô, ngày dạng `YYYY-MM-DD` có thật. Repo không có m
 thì cả mục là một dòng `Không áp dụng: <lý do>`. Brief đặt mục này, cùng danh sách file migration trong
 diff, ngay trên diff, dưới heading `## Môi trường (đọc trước diff)`. Task không có cả hai thì brief giữ
 nguyên từng byte.
+
+### Bốn thứ chốt trước khi xin duyệt
+
+Finding lặp lại giữa các task vì bài học cũ không vào spec (issue #16). Mẫu spec có sẵn bốn thứ, và gate
+`spec` kiểm tra từng thứ (CP-127):
+
+- **`Lệnh test:`** ở phần đầu. Còn chữ mẫu `<…>` thì gate đỏ; xoá dòng để dùng `test` trong config.
+  Gate xanh thì in lệnh gate `test` sẽ chạy, lấy từ đâu và chạy ở thư mục nào (nhiều repo: mỗi repo
+  trong `Phạm vi` một dòng). Gate không chạy lệnh đó.
+- **`## Bẫy đã gặp`.** Gate đọc `.knowledge/decided/pitfalls.md`. Một bẫy khớp khi một đường dẫn
+  trong dòng `**Vùng ảnh hưởng:**` của nó trùng một mục `Phạm vi`, hay là thư mục của nhau. Chữ không
+  phải đường dẫn ("mọi phép mutation testing") không bao giờ khớp. Mỗi bẫy khớp cần một dòng
+  `- <tiêu đề> — đã xử lý: <cách>` hay `- <tiêu đề> — không áp dụng: <lý do>`, tiêu đề chép nguyên văn
+  từ heading của bẫy; gate in sẵn các dòng còn thiếu. Gate kiểm tra lại ở mỗi `check`: bẫy mới thêm giữa
+  task làm spec đỏ, và spec đổi qua vòng spec-delta.
+- **`## Tình huống thật`**, bắt buộc từ `feature-m`: tám tình huống review chéo hay bắt (đăng nhập thật
+  bằng từng vai trò, router không phân biệt hoa thường, redirect sau khi đăng nhập, đổi tài khoản không
+  reload, modal hoặc drawer đang mở sẵn, dữ liệu từng môi trường, runbook và thứ tự deploy, codegen và quy
+  ước import). Mỗi tình huống một dòng `- <tình huống>: <ID case>` hay `- <tình huống>: không áp dụng — <lý do>`,
+  hoặc cả mục là một dòng `Không áp dụng: <lý do>`. ID phải có trong bảng Test cases.
+- **`Ảnh thiết kế:`** ở phần đầu khai ảnh (đường dẫn trong dự án hay URL, cách nhau bằng dấu phẩy), và
+  khi đó cần **`Hệ số scale: <số> — <cách đo>`**: số trong khoảng (0, 8], đo từ một chi tiết đã biết kích
+  thước. Ảnh chụp ở màn đang scale 125% mà lấy pixel làm px CSS thì popup to gấp 1.25 lần. Đường dẫn phải
+  có thật và nằm trong dự án; gate không đọc ảnh.
 
 ### Gate `ui` — đo số, không nhìn ảnh
 

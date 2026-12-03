@@ -11,6 +11,7 @@ import { hint } from '../lib/report.mjs';
 import { ensureCompassGitignore } from '../lib/signature.mjs';
 import { conventionStatus } from '../lib/convention-draft.mjs';
 import { detectRepos } from '../lib/repo-detect.mjs';
+import { REAL_WORLD_ITEMS } from '../lib/spec-sections.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = path.join(here, '..', 'templates', 'spec.md');
@@ -25,6 +26,16 @@ const ENV_TEMPLATE = [
   '|---|---|---|',
   '| <sự thật> | <nguồn> | <YYYY-MM-DD> |',
   '',
+  '',
+].join('\n');
+
+// Tình huống thật mà review chéo hay bắt (CP-127, issue #16): từ feature-m, mỗi mục trỏ tới case
+// hay ghi không áp dụng. Chữ mẫu cố ý không qua gate spec.
+const REAL_WORLD_TEMPLATE = [
+  '## Tình huống thật',
+  '<mỗi tình huống trỏ tới ID case phủ nó, hay "không áp dụng — <lý do>". Không tình huống nào áp dụng thì thay cả mục bằng một dòng "Không áp dụng: <lý do>".>',
+  '',
+  ...REAL_WORLD_ITEMS.map((it) => `- ${it}: <ID case>`),
   '',
 ].join('\n');
 
@@ -120,7 +131,8 @@ export function initCommand({ cwd, taskId, type }) {
     .replaceAll('{{minTests}}', String(rules.minTests))
     .replaceAll('{{layers}}', rules.requiredLayers.join(', '))
     // Từ feature-m, spec phải có sự thật môi trường (CP-108). Hàng mẫu cố ý không qua gate spec.
-    .replaceAll('{{environment}}', ENV_TYPES.includes(type) ? ENV_TEMPLATE : '');
+    .replaceAll('{{environment}}', ENV_TYPES.includes(type) ? ENV_TEMPLATE : '')
+    .replaceAll('{{realWorld}}', ENV_TYPES.includes(type) ? REAL_WORLD_TEMPLATE : '');
   writeFileSync(spec, filled);
 
   const lines = [];

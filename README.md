@@ -154,6 +154,11 @@ miễn bằng `Tuyên bố ngoài repo: <span> — <lý do>`. Preflight khai mà
 `## Môi trường` (bảng `| Sự thật | Nguồn | Ngày |`, hay `Không áp dụng: <lý do>`), và brief đặt mục đó
 cùng các file migration trong diff ngay trên diff.
 
+Mẫu spec có thêm bốn thứ phải chốt trước khi xin duyệt (CP-127): dòng `Lệnh test:`, mục `## Bẫy đã gặp`
+(các bẫy trong `.knowledge/decided/pitfalls.md` có vùng ảnh hưởng chồng `Phạm vi`), mục `## Tình huống thật`
+(từ `feature-m`, tám tình huống review chéo hay bắt), và dòng `Ảnh thiết kế:` kèm `Hệ số scale: <số> — <cách đo>`.
+Gate `spec` kiểm tra cả bốn và in lệnh test sẽ chạy.
+
 Gate `mutation` (từ `feature-s`) chạy khi config khai `"mutation": { "test": "<lệnh test nhanh>" }`. Mỗi dòng
 code task thêm hay sửa (không tính test, tài liệu, comment) nhận nhiều nhất một mutant (`>` thành `>=`, `&&`
 thành `||`…), tối đa `max` (mặc định 40) rải đều. Compass chạy chúng trong một worktree tạm dựng từ ảnh

@@ -46,7 +46,7 @@ Không có.
 ## Rủi ro hồi quy
 Không có.
 
-## Test cases
+${/^feature-[ml]$/.test(type) ? '## Tình huống thật\nKhông áp dụng: fixture của test (CP-127).\n\n' : ''}## Test cases
 | ID | Lớp | Mô tả | Kỳ vọng | Ưu tiên |
 |----|-----|-------|---------|---------|
 ${cases.map((id) => `| ${id} | ${LAYER[id.replace(/\d+$/, '')]} | a | b | P0 |`).join('\n')}

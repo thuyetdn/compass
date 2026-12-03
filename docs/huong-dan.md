@@ -185,6 +185,14 @@ Từ `feature-m`, spec cần mục `## Môi trường`: bảng `| Sự thật | 
 stage nào, cờ theo stage, PR của team khác), hay một dòng `Không áp dụng: <lý do>`. Brief đặt mục này,
 cùng các file migration trong diff, ngay trên diff.
 
+Mẫu spec có thêm bốn thứ, gate `spec` kiểm tra cả bốn (CP-127). Dòng `Lệnh test:` phải là lệnh thật hay bị
+xoá; gate xanh thì in lệnh test sẽ chạy và thư mục chạy. Mục `## Bẫy đã gặp` cần một dòng
+`- <tiêu đề> — đã xử lý: <cách>` (hay `không áp dụng: <lý do>`) cho mỗi bẫy trong `.knowledge/decided/pitfalls.md`
+có đường dẫn ở vùng ảnh hưởng chồng `Phạm vi`; gate in sẵn các dòng còn thiếu. Mục `## Tình huống thật`,
+từ `feature-m`, đi qua tám tình huống review chéo hay bắt, mỗi cái trỏ tới ID case hay ghi không áp dụng kèm
+lý do. Task có ảnh thiết kế thì khai `Ảnh thiết kế:` và `Hệ số scale: <số> — <cách đo>`: số đo trên ảnh chụp
+ở màn đang scale không phải px CSS.
+
 **`mutation`** chạy từ `feature-s`, sau `test`, khi config khai `"mutation": { "test": "<lệnh>" }` (thêm
 `"setup"`, `"max"` mặc định 40, `"timeout"` mặc định 1200 giây nếu cần). Mỗi dòng code task thêm hay sửa
 (không tính file test, tài liệu, dòng trống hay comment) nhận nhiều nhất một mutant: toán tử đầu tiên trong

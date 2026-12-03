@@ -64,7 +64,12 @@ test('CP-64-H1 compass spec still ends a pass with the review hint', () => {
   const root = makeTask();
   const r = compass(root, 'spec', 'X-1');
   assert.equal(r.exitCode, 0, r.output);
-  assert.equal(r.output, [PASS_LINE, '', REVIEW_HINT].join('\n'));
+  // CP-127: the pass names the test command before the hint.
+  const lines = r.output.split('\n');
+  assert.equal(lines.length, 4, r.output);
+  assert.equal(lines[0], PASS_LINE);
+  assert.ok(lines[1].startsWith(`Lệnh test: ${GREEN} (từ config, chạy ở `), lines[1]);
+  assert.deepEqual(lines.slice(2), ['', REVIEW_HINT]);
 });
 
 test('CP-64-H2 compass check runs the spec gate without the review hint', () => {

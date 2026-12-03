@@ -826,6 +826,9 @@ Không có.
 ## Rủi ro hồi quy
 Không có.
 
+## Tình huống thật
+Không áp dụng: fixture, không đăng nhập hay deploy (CP-127)
+
 ## Test cases
 ${rows.join('\n')}
 `;

@@ -3,7 +3,10 @@ import { findRoot, specPath, validateTaskId } from '../lib/paths.mjs';
 import { validateSpec } from '../lib/spec-validator.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
-import { pass, fail, hint } from '../lib/report.mjs';
+import { pass, fail, hint, info } from '../lib/report.mjs';
+import { loadConfig } from '../lib/config.mjs';
+import { parseSpec } from '../lib/spec-parser.mjs';
+import { resolveReposForScope, reposForScope } from '../lib/repos.mjs';
 
 // `reviewHint` mặc định bật: lời nhắc đưa spec đi duyệt thuộc về lúc chạy
 // `compass spec` một mình. `check` tắt nó — lúc đó spec đã duyệt, code đã viết.
@@ -27,7 +30,7 @@ export function specCommand({ cwd, taskId, reviewHint = true }) {
   }
 
   const markdown = readFileSync(file, 'utf8');
-  const result = validateSpec(markdown);
+  const result = validateSpec(markdown, { root });
 
   writeGate(root, taskId, {
     gate: 'spec',
@@ -50,8 +53,35 @@ export function specCommand({ cwd, taskId, reviewHint = true }) {
     exitCode: 0,
     output: [
       pass('spec'),
+      ...testCommandLines(root, markdown),
       '',
       hint('Đưa spec cho người duyệt. Duyệt xong mới bắt đầu code.'),
     ].join('\n'),
   };
+}
+
+// Lệnh gate test sẽ chạy, in cho người duyệt thấy trước khi duyệt (CP-127): `Lệnh test:` sai
+// mà duyệt rồi mới phát hiện thì spec phải đổi sau khi duyệt. Chọn đúng như gate test, không chạy.
+function testCommandLines(root, markdown) {
+  const cfg = loadConfig(root);
+  if (!cfg.ok) return [info(`Lệnh test: không đọc được config — ${cfg.errors[0]}`)];
+  const spec = parseSpec(markdown);
+  // Cùng cách chọn repo với gate test: repo nào không khớp Phạm vi thì không có lệnh nào chạy.
+  const resolved = resolveReposForScope(root, cfg.config, spec.scope);
+  if (!resolved.ok) return [info(`Lệnh test: ${resolved.errors[0]}`)];
+  const repos = reposForScope(resolved.repos, spec.scope);
+  if (repos.length === 0) return [info(`Lệnh test: Phạm vi "${spec.scope}" không khớp repo nào đã khai — gate test sẽ dừng.`)];
+  return repos.map((r) => {
+    const c = testCommandFor(cfg.config, spec, r.name);
+    return info(`Lệnh test${r.name ? ` (${r.name})` : ''}: ${c.cmd} (từ ${c.from}, chạy ở ${r.dir})`);
+  });
+}
+
+// Thứ tự gate test chọn lệnh cho một repo (`commands/test.mjs`): `test` riêng của repo, rồi
+// `Lệnh test:` của spec, rồi `test` chung. `null` là dự án một repo.
+function testCommandFor(config, spec, name) {
+  const own = name === null ? undefined : config.repos?.[name]?.test;
+  if (own != null) return { cmd: own, from: `config repos.${name}` };
+  if (spec.testCommand !== null) return { cmd: spec.testCommand, from: 'spec' };
+  return { cmd: config.test, from: 'config' };
 }

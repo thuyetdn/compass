@@ -76,6 +76,12 @@ hàm trong inline code của dòng tài liệu bạn thêm và của spec phải
 duyệt mới thêm được dòng `Tuyên bố ngoài repo: <span> — <lý do>`. Từ `feature-m`, spec cần mục `## Môi trường`:
 bảng `| Sự thật | Nguồn | Ngày |`, hay một dòng `Không áp dụng: <lý do>`.
 
+Mẫu spec có thêm bốn thứ, gate `spec` kiểm tra từng thứ: dòng `Lệnh test:` (còn chữ mẫu `<…>` là đỏ; gate in
+lệnh sẽ chạy), mục `## Bẫy đã gặp` (mỗi bẫy trong `.knowledge/decided/pitfalls.md` có vùng ảnh hưởng chồng
+`Phạm vi` cần một dòng "đã xử lý" hay "không áp dụng"; gate in sẵn dòng thiếu), mục `## Tình huống thật`
+(từ `feature-m`: tám tình huống review chéo hay bắt, mỗi cái trỏ tới case hay ghi không áp dụng), và dòng
+`Ảnh thiết kế:` đi cùng `Hệ số scale: <số> — <cách đo>` khi task có ảnh thiết kế.
+
 ### Mutation
 
 Từ `feature-s`, config khai `"mutation": { "test": "<lệnh test nhanh>" }` thì `compass check` chạy gate
