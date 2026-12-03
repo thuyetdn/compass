@@ -82,6 +82,12 @@ lệnh sẽ chạy), mục `## Bẫy đã gặp` (mỗi bẫy trong `.knowledge/
 (từ `feature-m`: tám tình huống review chéo hay bắt, mỗi cái trỏ tới case hay ghi không áp dụng), và dòng
 `Ảnh thiết kế:` đi cùng `Hệ số scale: <số> — <cách đo>` khi task có ảnh thiết kế.
 
+Từ `feature-m`, spec chép nguyên văn AC của ticket vào mục `## Yêu cầu gốc` (`AC-1: …`), và mỗi case ghi AC nó
+phủ bằng tag `[AC-1]` trong mô tả. Trước khi xin duyệt, `compass spec` chạy soi spec hai bước và thoát mã 1 ở mỗi
+bước: đưa `.compass/<id>/evidence/spec-brief.md` cho một phiên mới, không mang lịch sử chat. Bước 1 phiên đó
+chỉ thấy AC, tự viết case vào `spec-cases.json`; bước 2 một phiên mới khác ghép các case đó với spec và ghi
+`spec-findings.json`. Chạy lại `compass spec <id>` sau mỗi bước. Còn finding `fix` thì sửa spec.
+
 ### Mutation
 
 Từ `feature-s`, config khai `"mutation": { "test": "<lệnh test nhanh>" }` thì `compass check` chạy gate

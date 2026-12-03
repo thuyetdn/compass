@@ -7,6 +7,7 @@ import { pass, fail, hint, info } from '../lib/report.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
 import { resolveReposForScope, reposForScope } from '../lib/repos.mjs';
+import { REVIEW_TYPES, specReviewStep, carriedLocks } from '../lib/spec-review.mjs';
 
 // `reviewHint` mặc định bật: lời nhắc đưa spec đi duyệt thuộc về lúc chạy
 // `compass spec` một mình. `check` tắt nó — lúc đó spec đã duyệt, code đã viết.
@@ -31,14 +32,26 @@ export function specCommand({ cwd, taskId, reviewHint = true }) {
 
   const markdown = readFileSync(file, 'utf8');
   const result = validateSpec(markdown, { root });
+  // Soi spec hai bước (CP-128) chỉ bắt đầu khi mọi kiểm tra khác đã xanh: soi một spec còn lỗi cấu trúc là
+  // tốn một agent cho bản sẽ đổi.
+  const spec = parseSpec(markdown);
+  const review = result.ok && REVIEW_TYPES.includes(spec.type) ? specReviewStep(root, taskId, spec) : null;
+  const ok = result.ok && (review === null || review.ok);
+  const specReview = review ? review.ids : carriedLocks(root, taskId);
 
+  // Một lời gọi ghi sổ cho mọi nhánh thoát: đỏ cấu trúc, bước soi đang chờ, finding cần sửa, xanh.
   writeGate(root, taskId, {
     gate: 'spec',
-    exitCode: result.ok ? 0 : 1,
+    exitCode: ok ? 0 : 1,
     checkedAt: new Date().toISOString(),
     specHash: hashFile(file),
-    errorCount: result.errors.length,
+    errorCount: result.errors.length + (review && !review.ok ? review.errors.length : 0),
+    ...(specReview ? { specReview } : {}),
   });
+
+  if (review && !review.ok) {
+    return { exitCode: 1, output: [fail('spec', review.errors), '', hint(review.hint)].join('\n') };
+  }
 
   if (!result.ok) {
     return {
@@ -47,12 +60,14 @@ export function specCommand({ cwd, taskId, reviewHint = true }) {
     };
   }
 
-  if (!reviewHint) return { exitCode: 0, output: pass('spec') };
+  const kept = (review?.kept ?? []).map(info);
+  if (!reviewHint) return { exitCode: 0, output: [pass('spec'), ...kept].join('\n') };
 
   return {
     exitCode: 0,
     output: [
       pass('spec'),
+      ...kept,
       ...testCommandLines(root, markdown),
       '',
       hint('Đưa spec cho người duyệt. Duyệt xong mới bắt đầu code.'),

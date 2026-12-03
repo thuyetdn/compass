@@ -54,7 +54,7 @@ const SPEC = ({ type = 'fix', head = '', scope = 'src/', env = '', cases = ['H1'
 Loại: ${type}
 Phạm vi: ${scope}
 ${head}
-## Mục tiêu
+${/^feature-[ml]$/.test(type) ? '## Yêu cầu gốc\nAC-1: Lọc theo quốc gia (fixture, CP-128).\n\n' : ''}## Mục tiêu
 Lọc danh sách theo quốc gia.
 
 ${env}
@@ -67,7 +67,7 @@ Không có.
 ${/^feature-[ml]$/.test(type) ? '## Tình huống thật\nKhông áp dụng: fixture của test (CP-127).\n\n' : ''}## Test cases
 | ID | Lớp | Mô tả | Kỳ vọng | Ưu tiên |
 |----|-----|-------|---------|---------|
-${cases.map((id) => `| ${id} | ${LAYER[id.replace(/\d+$/, '')]} | a | b | P0 |`).join('\n')}
+${cases.map((id, i) => `| ${id} | ${LAYER[id.replace(/\d+$/, '')]} | ${i === 0 && /^feature-[ml]$/.test(type) ? '[AC-1] ' : ''}a | b | P0 |`).join('\n')}
 `;
 
 // Script in đối số của nó dưới dạng JSON, một dòng có dấu để test tìm trong preflight.log.

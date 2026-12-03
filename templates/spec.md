@@ -5,7 +5,7 @@ Lệnh test: <lệnh test riêng của task, chạy ở gốc dự án (nhiều 
 Ảnh thiết kế: <đường dẫn trong dự án hay URL của ảnh thiết kế, cách nhau bằng dấu phẩy; không có ảnh thì xoá dòng này và dòng dưới>
 Hệ số scale: <số, ví dụ 1.25> — <cách đo: chi tiết đã biết kích thước, ví dụ thanh menu thật 60px đo trên ảnh được 75px>
 
-## Mục tiêu
+{{requirements}}## Mục tiêu
 <1-3 câu. Xong nghĩa là gì.>
 
 {{environment}}## Ràng buộc
@@ -23,4 +23,4 @@ Hệ số scale: <số, ví dụ 1.25> — <cách đo: chi tiết đã biết k�
 
 | ID | Lớp | Mô tả | Kỳ vọng | Ưu tiên |
 |----|-----|-------|---------|---------|
-| H1 |  |  |  | P0 |
+| H1 |  | {{acTag}} |  | P0 |

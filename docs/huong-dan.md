@@ -193,6 +193,14 @@ từ `feature-m`, đi qua tám tình huống review chéo hay bắt, mỗi cái 
 lý do. Task có ảnh thiết kế thì khai `Ảnh thiết kế:` và `Hệ số scale: <số> — <cách đo>`: số đo trên ảnh chụp
 ở màn đang scale không phải px CSS.
 
+Từ `feature-m`, spec có mục `## Yêu cầu gốc` chép nguyên văn AC của ticket, mỗi AC một dòng `AC-<n>: <nội dung>`,
+và mỗi case ghi AC nó phủ bằng tag trong mô tả, ví dụ `[AC-1]` (CP-128). AC không case nào trỏ tới thì gate đỏ.
+Trước khi xin duyệt, `compass spec` chạy soi spec hai bước. Bước 1: brief `evidence/spec-brief.md` chỉ có AC và
+checklist; một agent mới tự viết case vào `evidence/spec-cases.json`, không đọc spec. Bước 2: một agent mới
+khác ghép các case đó với bảng case, `## Tình huống thật` và ảnh thiết kế, rồi ghi `evidence/spec-findings.json`.
+Finding `fix` làm gate đỏ tới khi spec sửa xong; `kept` chỉ cần lý do, và gate in nó ra cho người duyệt. Đổi AC
+thì soi lại cả hai bước, đổi bảng case thì soi lại bước 2. Mọi brief review code, vòng nào cũng vậy, đặt `## Yêu cầu gốc` trên spec.
+
 **`mutation`** chạy từ `feature-s`, sau `test`, khi config khai `"mutation": { "test": "<lệnh>" }` (thêm
 `"setup"`, `"max"` mặc định 40, `"timeout"` mặc định 1200 giây nếu cần). Mỗi dòng code task thêm hay sửa
 (không tính file test, tài liệu, dòng trống hay comment) nhận nhiều nhất một mutant: toán tử đầu tiên trong

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { initRepo } from './helpers/git-repo.mjs';
+import { walkSpecReview } from './helpers/spec-review.mjs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { checkCommand } from '../commands/check.mjs';
@@ -806,13 +807,16 @@ function makeFeatureM(extraConfig = {}) {
   let n = 0;
   for (const [prefix, layer, count] of layers) {
     for (let i = 1; i <= count; i++) {
-      rows.push(`| ${prefix}${i} | ${layer} | Case ${++n} | Pass | P0 |`);
+      rows.push(`| ${prefix}${i} | ${layer} | [AC-1] Case ${++n} | Pass | P0 |`);
       oks.push(`ok ${n} - test_${prefix}${i}_a`);
     }
   }
   const spec = `# T-FM: Feature trung bình
 Loại: feature-m
 Phạm vi: src/
+
+## Yêu cầu gốc
+AC-1: Làm gì đó lớn (fixture, CP-128).
 
 ## Mục tiêu
 Làm gì đó lớn.
@@ -840,6 +844,8 @@ ${rows.join('\n')}
     JSON.stringify({ test: cmd, ...extraConfig }),
   );
   writeFileSync(path.join(root, '.compass', 'T-FM', 'spec.md'), spec);
+  // CP-128: spec feature-m chỉ xanh sau hai bước soi spec.
+  walkSpecReview(root, 'T-FM');
   return root;
 }
 

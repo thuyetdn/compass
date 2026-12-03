@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { specCommand } from '../commands/spec.mjs';
 import { initCommand } from '../commands/init.mjs';
 import { withinBudget } from './helpers/timing.mjs';
+import { walkSpecReview } from './helpers/spec-review.mjs';
 
 // CP-127 (issue #16, item 1): the spec template asks for the test command, the known pitfalls,
 // the real-world checklist and the design scale, and the spec gate checks each one.
@@ -38,7 +39,7 @@ function mCases() {
   for (let i = 0; i < 21; i++) {
     const layer = LAYERS[i % LAYERS.length];
     count[layer] = (count[layer] ?? 0) + 1;
-    rows.push(`| ${PREFIX[layer]}${count[layer]} | ${layer} | Case ${i} | Returns ${i} | P0 |`);
+    rows.push(`| ${PREFIX[layer]}${count[layer]} | ${layer} | [AC-1] Case ${i} | Returns ${i} | P0 |`);
   }
   return rows;
 }
@@ -56,6 +57,8 @@ function buildSpec({ type = 'fix', header = '', scope = 'lib/a.mjs', sections = 
     `Phạm vi: ${scope}`,
     header,
     '',
+    // CP-128: feature-m/l carry the ticket's ACs, and the cases above tag AC-1.
+    ...(isM ? ['## Yêu cầu gốc', '', 'AC-1: Fixture rule (CP-128).', ''] : []),
     '## Mục tiêu',
     'Do it.',
     '',
@@ -146,9 +149,12 @@ test('CP-127-H4 a matching pitfall acked as handled or as not applicable passes'
 test('CP-127-H5 the real-world checklist passes item by item or as one line', () => {
   const root = makeRoot();
   const byItem = itemsBlock((it) => (it.startsWith('Đăng nhập') ? 'H1, V1' : 'không áp dụng — CLI'));
-  const r1 = runSpec(root, buildSpec({ type: 'feature-m', sections: byItem }));
+  // CP-128: a feature-m spec passes only after the two-step spec review.
+  runSpec(root, buildSpec({ type: 'feature-m', sections: byItem }));
+  const r1 = walkSpecReview(root, 'T-1');
   assert.equal(r1.exitCode, 0, r1.output);
-  const r2 = runSpec(root, buildSpec({ type: 'feature-m', sections: '## Tình huống thật\n\nKhông áp dụng: CLI\n\n' }));
+  runSpec(root, buildSpec({ type: 'feature-m', sections: '## Tình huống thật\n\nKhông áp dụng: CLI\n\n' }));
+  const r2 = walkSpecReview(root, 'T-1');
   assert.equal(r2.exitCode, 0, r2.output);
 });
 

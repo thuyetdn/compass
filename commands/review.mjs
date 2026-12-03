@@ -18,6 +18,7 @@ import { taskSourceHash } from '../lib/task-hash.mjs';
 import { passingTitles } from '../lib/test-parser.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { parseSpec, specForReview, specRequirementText } from '../lib/spec-parser.mjs';
+import { REQ_SECTION } from '../lib/spec-review.mjs';
 import { lineDiff } from '../lib/line-diff.mjs';
 import { hashFile, sha256 } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
@@ -328,6 +329,7 @@ function reviewOnce({ cwd, taskId }, notes) {
         context: ctx, secretsPublic: publicOf(collected), environment: envOf(collected),
         ...lensesOf(specDiff === null ? 'verify' : 'spec-delta', priors),
         specDiff, history,
+        requirements: spec.sections.get(REQ_SECTION) ?? '',
       }),
     };
   };
@@ -420,6 +422,8 @@ function reviewOnce({ cwd, taskId }, notes) {
     lenses: lensText + (lenses.includes('mutation') ? mutationLensSection(cfg.ok ? cfg.config.mutation?.test : null) : ''),
     lensNames: lenses,
     rubric: true,
+    // AC của ticket đặt trên spec (CP-128). Spec không có mục thì rỗng, brief như cũ.
+    requirements: spec.sections.get(REQ_SECTION) ?? '',
   });
 
   // Phase two: an agent has answered, so read the verdict — but only if the

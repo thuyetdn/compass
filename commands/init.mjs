@@ -39,6 +39,17 @@ const REAL_WORLD_TEMPLATE = [
   '',
 ].join('\n');
 
+// AC của ticket chép nguyên văn (CP-128, issue #8): từ feature-m, mỗi case trỏ AC nó phủ bằng tag
+// trong mô tả, và spec qua hai bước soi trước khi duyệt. Chữ mẫu cố ý không qua gate spec.
+const REQUIREMENTS_TEMPLATE = [
+  '## Yêu cầu gốc',
+  '<chép nguyên văn AC của ticket, mỗi AC một dòng "AC-<n>: <nội dung>". Mỗi case trong bảng ghi AC nó phủ bằng tag trong mô tả, ví dụ [AC-1].>',
+  '',
+  'AC-1: <chép nguyên văn AC của ticket>',
+  '',
+  '',
+].join('\n');
+
 // Hỏi git thật xem `data/` của task này có bị bỏ qua không — luật có thể nằm ở
 // `.gitignore` gốc repo, ở thư mục cha, hay ở exclude toàn cục, và chỉ git mới
 // gộp được hết. Dò một đường dẫn chứ không cần file có thật.
@@ -132,7 +143,9 @@ export function initCommand({ cwd, taskId, type }) {
     .replaceAll('{{layers}}', rules.requiredLayers.join(', '))
     // Từ feature-m, spec phải có sự thật môi trường (CP-108). Hàng mẫu cố ý không qua gate spec.
     .replaceAll('{{environment}}', ENV_TYPES.includes(type) ? ENV_TEMPLATE : '')
-    .replaceAll('{{realWorld}}', ENV_TYPES.includes(type) ? REAL_WORLD_TEMPLATE : '');
+    .replaceAll('{{realWorld}}', ENV_TYPES.includes(type) ? REAL_WORLD_TEMPLATE : '')
+    .replaceAll('{{requirements}}', ENV_TYPES.includes(type) ? REQUIREMENTS_TEMPLATE : '')
+    .replaceAll('{{acTag}}', ENV_TYPES.includes(type) ? '[AC-1]' : '');
   writeFileSync(spec, filled);
 
   const lines = [];

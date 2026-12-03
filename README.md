@@ -159,6 +159,12 @@ Mẫu spec có thêm bốn thứ phải chốt trước khi xin duyệt (CP-127)
 (từ `feature-m`, tám tình huống review chéo hay bắt), và dòng `Ảnh thiết kế:` kèm `Hệ số scale: <số> — <cách đo>`.
 Gate `spec` kiểm tra cả bốn và in lệnh test sẽ chạy.
 
+Từ `feature-m`, spec chép nguyên văn AC của ticket vào mục `## Yêu cầu gốc` (`AC-1: …`), và mỗi case ghi AC nó
+phủ bằng tag `[AC-1]` trong mô tả (CP-128). Trước khi duyệt, `compass spec` chạy soi spec hai bước, mỗi bước
+một agent mới đọc `evidence/spec-brief.md`. Agent thứ nhất chỉ thấy AC và checklist, và tự viết case vào
+`spec-cases.json`. Agent thứ hai ghép các case đó với spec rồi ghi `spec-findings.json`. Còn finding `fix` thì
+gate đỏ.
+
 Gate `mutation` (từ `feature-s`) chạy khi config khai `"mutation": { "test": "<lệnh test nhanh>" }`. Mỗi dòng
 code task thêm hay sửa (không tính test, tài liệu, comment) nhận nhiều nhất một mutant (`>` thành `>=`, `&&`
 thành `||`…), tối đa `max` (mặc định 40) rải đều. Compass chạy chúng trong một worktree tạm dựng từ ảnh

@@ -11,6 +11,7 @@ import { knowledgeCommand } from '../commands/knowledge.mjs';
 import { reviewCommand } from '../commands/review.mjs';
 import { coverageFor, briefIdIn } from './helpers/review.mjs';
 import { measureGrowth } from './helpers/growth.mjs';
+import { walkSpecReview } from './helpers/spec-review.mjs';
 import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
 import { taskSourceHash } from '../lib/task-hash.mjs';
@@ -34,7 +35,7 @@ const SPEC = ({ type = 'fix', cases = ['H1', 'H2'] } = {}) => `# T-1: Rerun
 Loại: ${type}
 Phạm vi: src/
 
-## Mục tiêu
+${/^feature-[ml]$/.test(type) ? '## Yêu cầu gốc\nAC-1: Rerun (fixture, CP-128).\n\n' : ''}## Mục tiêu
 x
 
 ## Môi trường
@@ -49,7 +50,7 @@ Không có.
 ${/^feature-[ml]$/.test(type) ? '## Tình huống thật\nKhông áp dụng: fixture của test (CP-127).\n\n' : ''}## Test cases
 | ID | Lớp | Mô tả | Kỳ vọng | Ưu tiên |
 |----|-----|-------|---------|---------|
-${cases.map((id) => `| ${id} | ${LAYER[id.replace(/\d+$/, '')]} | a | b | P0 |`).join('\n')}
+${cases.map((id, i) => `| ${id} | ${LAYER[id.replace(/\d+$/, '')]} | ${i === 0 && /^feature-[ml]$/.test(type) ? '[AC-1] ' : ''}a | b | P0 |`).join('\n')}
 `;
 
 // Bộ test của fixture: một script tự in TAP, mỗi case một dòng, đỏ khi `src/a.js` chứa BROKEN. Đối số
@@ -86,6 +87,8 @@ function repo({ type = 'fix', cases = ['H1', 'H2'], config = {}, knowledge = fal
   if (knowledge) put(root, '.knowledge/decided/notes.md', '# notes\n');
   commit(root, 'base');
   put(root, '.compass/T-1/spec.md', SPEC({ type, cases }));
+  // CP-128: spec feature-m/l chỉ xanh sau hai bước soi spec.
+  if (/^feature-[ml]$/.test(type)) walkSpecReview(root, 'T-1');
   if (knowledge) {
     put(root, 'src/Button.jsx', 'export function Button({ a }) { return null; }\n');
     knowledgeCommand({ cwd: root, sync: true });

@@ -641,6 +641,33 @@ Finding lặp lại giữa các task vì bài học cũ không vào spec (issue 
   thước. Ảnh chụp ở màn đang scale 125% mà lấy pixel làm px CSS thì popup to gấp 1.25 lần. Đường dẫn phải
   có thật và nằm trong dự án; gate không đọc ảnh.
 
+### Yêu cầu gốc và soi spec hai bước
+
+Spec viết lại AC của ticket có thể hiểu sai một AC, và test cùng mọi lens review đều chấm theo spec nên
+không ai thấy (issue #8). Từ CP-128:
+
+- **`## Yêu cầu gốc`** chép nguyên văn AC của ticket, mỗi AC một dòng `AC-<n>: <nội dung>` (dòng sau nó
+  tới AC kế tiếp thuộc về nó; cho phép một dòng nguồn ở đầu mục). Bắt buộc với `feature-m` và `feature-l`.
+  Compass không gọi mạng: người làm tự chép.
+- **Tag `[AC-n]`** trong cột Mô tả của case nói case đó phủ AC nào: `[AC-1]`, `[AC-1, AC-3]`,
+  `[AC-1][AC-2]`. Gate `spec` đỏ khi một AC không case nào trỏ tới, hay một tag trỏ AC không có. Case không
+  tag vẫn được (case chặn hồi quy).
+- **Soi spec hai bước**, chỉ cho `feature-m` và `feature-l`, chạy trong `compass spec` khi mọi kiểm tra
+  khác đã xanh. Mỗi bước gate ghi `.compass/<id>/evidence/spec-brief.md` rồi thoát mã 1; đưa brief cho
+  một agent **mới**, không mang lịch sử chat, rồi chạy lại `compass spec <id>`.
+  1. Brief bước 1 chỉ có `## Yêu cầu gốc` và checklist (đủ thứ tự sự kiện, hai phía của mỗi từ điều kiện,
+     ngay trước và ngay sau một thời điểm). Agent tự viết case vào `evidence/spec-cases.json`.
+  2. Brief bước 2 có AC, case của bước 1, bảng case của spec, `## Tình huống thật` và đường dẫn ảnh thiết
+     kế. Agent thứ hai ghép từng case với case của spec và ghi `evidence/spec-findings.json`: case không
+     ghép được thành finding `fix` (spec phải đổi) hay `kept` kèm `reason`.
+  Còn finding `fix` thì gate đỏ. Gate xanh thì in từng finding `kept` để người duyệt thấy lúc duyệt.
+- **Id brief** buộc kết quả vào đúng bản spec: đổi AC thì soi lại cả hai bước; đổi bảng case, `Tình huống
+  thật` hay ảnh thì soi lại bước 2; sửa văn xuôi như `## Mục tiêu` thì không. Kết quả chép từ task khác
+  không dùng được. File kết quả gate đã nhận thì bị khoá theo id brief: sửa tay (`fix` thành `kept`), hay
+  xoá rồi ghi bản khác cho cùng brief, là gate đỏ. Muốn soi lại thì spec phải đổi.
+- **Mọi brief review code** (vòng 1, vòng kiểm tra bản sửa, vòng spec đổi) đặt `## Yêu cầu gốc` trên spec và dặn người soi chấm theo AC: code làm đúng
+  spec mà sai một AC vẫn là finding tiêu chí `spec`.
+
 ### Gate `ui` — đo số, không nhìn ảnh
 
 Khai số thiết kế vào `.compass/<id>/design-contract.json`:
