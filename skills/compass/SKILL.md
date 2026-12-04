@@ -640,6 +640,11 @@ Finding lặp lại giữa các task vì bài học cũ không vào spec (issue 
   khi đó cần **`Hệ số scale: <số> — <cách đo>`**: số trong khoảng (0, 8], đo từ một chi tiết đã biết kích
   thước. Ảnh chụp ở màn đang scale 125% mà lấy pixel làm px CSS thì popup to gấp 1.25 lần. Đường dẫn phải
   có thật và nằm trong dự án; gate không đọc ảnh.
+- **`compass design-scale <px thật>:<px đo> [...] [--to-css=<px trên ảnh>,…]`** tính hệ số đó. Người đo trên
+  ảnh vài chi tiết đã biết kích thước (thanh menu 60px đo được 75px), máy lấy trung bình tỉ lệ, làm tròn 2 số
+  lẻ, và in dòng `Hệ số scale:` để dán vào spec. Các chi tiết lệch nhau quá 5 % thì thoát mã 1, không in dòng
+  đó: đo lại hay bỏ chi tiết đo sai. Chỉ một chi tiết thì vẫn in, kèm dòng `ℹ` nói không đối chiếu được.
+  `--to-css` chia từng số đo trên ảnh cho hệ số ra px CSS. Lệnh không đọc hay ghi file nào, kể cả spec.
 
 ### Yêu cầu gốc và soi spec hai bước
 

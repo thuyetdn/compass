@@ -196,7 +196,9 @@ xoá; gate xanh thì in lệnh test sẽ chạy và thư mục chạy. Mục `##
 có đường dẫn ở vùng ảnh hưởng chồng `Phạm vi`; gate in sẵn các dòng còn thiếu. Mục `## Tình huống thật`,
 từ `feature-m`, đi qua tám tình huống review chéo hay bắt, mỗi cái trỏ tới ID case hay ghi không áp dụng kèm
 lý do. Task có ảnh thiết kế thì khai `Ảnh thiết kế:` và `Hệ số scale: <số> — <cách đo>`: số đo trên ảnh chụp
-ở màn đang scale không phải px CSS.
+ở màn đang scale không phải px CSS. Hệ số lấy từ `compass design-scale <px thật>:<px đo> …`: đo trên ảnh vài chi
+tiết đã biết kích thước thật, lệnh tính tỉ lệ trung bình, đòi các chi tiết lệch nhau không quá 5 %, rồi in dòng
+`Hệ số scale:` để dán vào spec. `--to-css=<số đo>,…` đổi số đo trên ảnh ra px CSS. Lệnh không sửa spec.
 
 Từ `feature-m`, spec có mục `## Yêu cầu gốc` chép nguyên văn AC của ticket, mỗi AC một dòng `AC-<n>: <nội dung>`,
 và mỗi case ghi AC nó phủ bằng tag trong mô tả, ví dụ `[AC-1]` (CP-128). AC không case nào trỏ tới thì gate đỏ.

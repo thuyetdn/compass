@@ -18,6 +18,7 @@ import { statusCommand } from './commands/status.mjs';
 import { investigateCommand } from './commands/investigate.mjs';
 import { scriptsCommand } from './commands/scripts.mjs';
 import { dataCommand } from './commands/data.mjs';
+import { designScaleCommand } from './commands/design-scale.mjs';
 
 const USAGE = `compass — quy trình có bằng chứng
 
@@ -53,6 +54,8 @@ Dùng:
   compass investigate <id> [--close]
   compass scripts --list
   compass data <id> <file.sql>  đối chiếu tên file khai trong .sql với data/
+  compass design-scale <px thật>:<px đo> [...] [--to-css=<px trên ảnh>,…]
+                                hệ số scale của ảnh thiết kế từ các chi tiết đã biết kích thước
 
   compass --version             in phiên bản của bản Compass đang chạy
 `;
@@ -192,6 +195,9 @@ async function main() {
         break;
       case 'data':
         result = dataCommand({ cwd, taskId, sqlPath: rest[1] });
+        break;
+      case 'design-scale':
+        result = designScaleCommand({ pairs: rest, toCss: flags['to-css'] });
         break;
       case 'status':
         result = statusCommand({ cwd, taskId });
