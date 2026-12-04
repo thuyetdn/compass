@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { findRoot, specPath, taskDir, evidenceDir, validateTaskId, configPath } from '../lib/paths.mjs';
-import { fenceFor, buildBrief, buildVerifyBrief, pullRequestSection, openFindingsText, briefSubject, secretsPublicSection, briefSecretsPublic, linkedNote, lensSection, mutationLensSection } from '../lib/review-brief.mjs';
+import { fenceFor, buildBrief, buildVerifyBrief, pullRequestSection, openFindingsText, briefSubject, secretsPublicSection, briefSecretsPublic, linkedNote, lensSection, mutationLensSection, designLensSection } from '../lib/review-brief.mjs';
+import { DESIGN_LENS, designImagesOf } from '../lib/design-evidence.mjs';
 import { parseSecretsPublic, secretsPublicFromText, normalisePath } from '../lib/secrets-scan.mjs';
 import { parseFindings, formatFinding, checkCoverage, checkRubric, openFindings, chainOf, RUNGS_NEEDING_TEST, lensConfig, readFindingsSource, requiredLenses } from '../lib/findings.mjs';
 import { unitsOf, snapshot, snapshotAlive, fixDiff, parseHunks } from '../lib/review-rounds.mjs';
@@ -164,12 +165,18 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
   // Lens dự án khai cho loại task này (CP-111): mỗi lens nộp một file trong `evidence/findings/`.
   const lensCfg = cfg.ok ? lensConfig(cfg.config) : { ok: true, lenses: {} };
   if (!lensCfg.ok) return { exitCode: 2, output: [fail('review', lensCfg.errors), '', hint('Sửa config.json rồi chạy lại.')].join('\n') };
-  const lenses = lensCfg.lenses[spec.type] ?? [];
+  const declaredLenses = lensCfg.lenses[spec.type] ?? [];
+  // Lens `design` chỉ cho task có ảnh thiết kế (CP-134): spec không khai ảnh dùng được thì bỏ lens khỏi mọi brief
+  // và khỏi danh sách phải nộp. Xét theo spec lúc này, nên xoá dòng ảnh thì brief sau cũng bỏ lens.
+  const designSkipped = declaredLenses.includes(DESIGN_LENS) && !designImagesOf(spec).length;
+  const lenses = designSkipped ? declaredLenses.filter((l) => l !== DESIGN_LENS) : declaredLenses;
+  if (designSkipped) notes.push('Bỏ lens design: spec không khai ảnh thiết kế nào dùng được (dòng "Ảnh thiết kế:"), nên không đòi findings/design.json.');
+  const designText = (names) => (names.includes(DESIGN_LENS) ? designLensSection(taskId, spec, cfg.ok ? cfg.config.devUrl : null) : '');
   const lensText = lensSection(taskId, lenses);
   // Lens của một vòng verify hay spec-delta (CP-126): chỉ lens còn finding chờ sửa ở vòng verify.
   const lensesOf = (kind, priors) => {
     const need = requiredLenses(lenses, { kind, priors });
-    return { lenses: lensSection(taskId, need, { reduced: need.length < lenses.length }), lensNames: need };
+    return { lenses: lensSection(taskId, need, { reduced: need.length < lenses.length }) + designText(need), lensNames: need };
   };
   // Preflight khai mà chưa xanh trên code và config hiện tại thì không sinh brief (CP-108):
   // agent không đọc code mà lint, typecheck hay kiểm tra migration đã bắt được lỗi. Bản ghi
@@ -546,7 +553,7 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     rootRange: collected.rootRange ?? true,
     repoRanges: collected.repoRanges ?? [],
     secretsPublic: publicOf(collected),
-    lenses: lensText + (lenses.includes('mutation') ? mutationLensSection(cfg.ok ? cfg.config.mutation?.test : null) : ''),
+    lenses: lensText + (lenses.includes('mutation') ? mutationLensSection(cfg.ok ? cfg.config.mutation?.test : null) : '') + designText(lenses),
     lensNames: lenses,
     rubric: true,
     // AC của ticket đặt trên spec (CP-128). Spec không có mục thì rỗng, brief như cũ.
@@ -690,7 +697,9 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     }
     const needed = requiredLenses(lenses, target);
     const missingLenses = submitted.lensed ? needed.filter((l) => !(submitted.present ?? []).includes(l)) : [];
-    if (missingLenses.length) {
+    // Chỉ đòi lens khi các file trả lời đúng brief này. File trả lời một brief cũ (spec vừa thêm ảnh thiết kế
+    // nên đòi thêm lens design, CP-134) đi tiếp xuống nhánh brief cũ, để brief mới được ghi ra.
+    if (missingLenses.length && briefId(source) === target.id) {
       ghiDo('lens-missing');
       return {
         exitCode: 1,

@@ -172,6 +172,12 @@ cách quen) rồi chạy `compass design-scale 60:75 40:50` (px thật:px đo tr
 dòng `Hệ số scale:` để dán vào spec; các chi tiết lệch nhau quá 5 % thì thoát mã 1 và không in dòng đó.
 `--to-css=773,120` đổi thêm các số đo trên ảnh ra px CSS. Lệnh không đọc hay sửa file nào.
 
+Khai lens `design` trong `reviewLenses` thì brief của lens đó có mục `## Lens design`: mở trang thật (không dùng
+harness), chờ font, chụp với device scale factor bằng hệ số scale, đo màu, bóng, độ đậm, cỡ chữ, khoảng cách, và lưu
+ảnh so sánh (thiết kế bên trái, ảnh chụp bên phải) vào `.compass/<id>/evidence/design/`. Spec không có ảnh thiết kế
+thì lens tự bỏ. `compass ui` và `compass done` in một dòng `⚠` khi spec có ảnh thiết kế mà `evidence/design/`
+chưa có ảnh so sánh nào; exit code không đổi.
+
 Từ `feature-m`, spec chép nguyên văn AC của ticket vào mục `## Yêu cầu gốc` (`AC-1: …`), và mỗi case ghi AC nó
 phủ bằng tag `[AC-1]` trong mô tả (CP-128). Trước khi duyệt, `compass spec` chạy soi spec hai bước, mỗi bước
 một agent mới đọc `evidence/spec-brief.md`. Agent thứ nhất chỉ thấy AC và checklist, và tự viết case vào

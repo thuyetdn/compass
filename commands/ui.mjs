@@ -11,6 +11,7 @@ import { hashFile, sha256 } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
 import { taskSourceHash } from '../lib/task-hash.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
+import { designWarning } from '../lib/design-evidence.mjs';
 import { rulesFor } from '../lib/task-types.mjs';
 import { reposForGate, repoPathError, runBrowserGatePerRepo } from '../lib/gates.mjs';
 
@@ -52,21 +53,28 @@ export async function uiCommand({ cwd, taskId, repo = null, gateRoot = null }) {
   if (tenHong) return { exitCode: 2, output: fail('ui', [tenHong]) };
 
   const spec = parseSpec(readFileSync(file, 'utf8'));
+  // CP-134: spec có ảnh thiết kế mà chưa có ảnh so sánh thì nhắc, ở mọi kết quả; exit code và bản ghi gate giữ
+  // nguyên. Lần gọi cho riêng một repo (từ `check`) không nhắc, để dự án nhiều repo không in một dòng mỗi repo.
+  const warning = repo === null ? designWarning(root, taskId, spec) : null;
+  const warned = async (run) => {
+    const r = await run;
+    return warning ? { ...r, output: r.output ? `${r.output}\n${warning}` : warning } : r;
+  };
   const chon = reposForGate(root, spec.scope, repo);
-  if (!chon.ok) return { exitCode: 2, output: chon.output };
-  if (chon.repos === null) return doUi({ root, file, taskId, repo: null, repoDir: root, repoConfig: null });
+  if (!chon.ok) return warned({ exitCode: 2, output: chon.output });
+  if (chon.repos === null) return warned(doUi({ root, file, taskId, repo: null, repoDir: root, repoConfig: null }));
   if (repo !== null) {
     const [r] = chon.repos;
     return doUi({ root, file, taskId, repo, repoDir: r.dir, repoConfig: r.config });
   }
 
-  return runBrowserGatePerRepo({
+  return warned(runBrowserGatePerRepo({
     gate: 'ui',
     repos: chon.repos,
     required: rulesFor(spec.type)?.gates.includes('ui') ?? false,
     run: (r) => doUi({ root, file, taskId, repo: r.name, repoDir: r.dir, repoConfig: r.config }),
     skip: (r) => writeSkip(root, taskId, 'ui', r.name),
-  });
+  }));
 }
 
 // Đo một nơi: gốc khi dự án một repo (`repoConfig` null, đọc config như cũ), thư

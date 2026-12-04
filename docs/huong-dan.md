@@ -200,6 +200,12 @@ lý do. Task có ảnh thiết kế thì khai `Ảnh thiết kế:` và `Hệ s�
 tiết đã biết kích thước thật, lệnh tính tỉ lệ trung bình, đòi các chi tiết lệch nhau không quá 5 %, rồi in dòng
 `Hệ số scale:` để dán vào spec. `--to-css=<số đo>,…` đổi số đo trên ảnh ra px CSS. Lệnh không sửa spec.
 
+Dự án khai lens `design` trong `reviewLenses` thì người soi lens đó so trang thật với ảnh thiết kế: brief có mục
+`## Lens design` ghi ảnh, hệ số và `devUrl`, cùng cách làm (trang thật chứ không phải harness, chờ font, đăng nhập và
+mở đúng trạng thái ảnh vẽ, chụp ở đúng hệ số, đo màu, bóng, độ đậm, cỡ chữ, khoảng cách). Ảnh so sánh lưu ở
+`.compass/<id>/evidence/design/`. Spec không có ảnh thiết kế dùng được thì lens tự bỏ, kèm một dòng `ℹ`. Spec có ảnh
+mà thư mục đó chưa có ảnh so sánh nào thì `compass ui` và `compass done` in một dòng `⚠`; không gate nào đổi exit code.
+
 Từ `feature-m`, spec có mục `## Yêu cầu gốc` chép nguyên văn AC của ticket, mỗi AC một dòng `AC-<n>: <nội dung>`,
 và mỗi case ghi AC nó phủ bằng tag trong mô tả, ví dụ `[AC-1]` (CP-128). AC không case nào trỏ tới thì gate đỏ.
 Trước khi xin duyệt, `compass spec` chạy soi spec hai bước. Bước 1: brief `evidence/spec-brief.md` chỉ có AC và

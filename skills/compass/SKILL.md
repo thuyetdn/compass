@@ -645,6 +645,16 @@ Finding lặp lại giữa các task vì bài học cũ không vào spec (issue 
   lẻ, và in dòng `Hệ số scale:` để dán vào spec. Các chi tiết lệch nhau quá 5 % thì thoát mã 1, không in dòng
   đó: đo lại hay bỏ chi tiết đo sai. Chỉ một chi tiết thì vẫn in, kèm dòng `ℹ` nói không đối chiếu được.
   `--to-css` chia từng số đo trên ảnh cho hệ số ra px CSS. Lệnh không đọc hay ghi file nào, kể cả spec.
+- **Lens `design`** (khai trong `reviewLenses`) so trang thật với ảnh thiết kế. Brief nào đòi lens này có mục
+  `## Lens design`: ảnh, hệ số và `devUrl` trong rào, rồi cách làm: mở trang thật có style toàn cục, không dùng
+  harness; chờ `document.fonts.ready`; đăng nhập đúng vai trò và mở modal/drawer ảnh vẽ; chụp với device scale
+  factor bằng hệ số; đo màu, bóng, độ đậm, cỡ chữ, khoảng cách; mỗi chỗ lệch một finding `spec` ghi giá trị đo được
+  cạnh giá trị thiết kế, kèm file CSS và dòng. Ảnh so sánh (thiết kế trái, ảnh chụp phải) lưu ở
+  `.compass/<id>/evidence/design/`. Spec không có ảnh dùng được thì lens tự bỏ khỏi brief và khỏi danh sách phải nộp.
+  Compass không tự chụp hay so ảnh, và không kiểm tra được ảnh có chụp từ trang thật hay không.
+- **Spec có ảnh thiết kế mà `evidence/design/` chưa có ảnh so sánh** (PNG, JPG, WebP; thư mục con không tính) thì
+  `compass ui` và `compass done` in một dòng `⚠`. Cả hai giữ nguyên exit code. `done` cũng nhắc vì `check` bỏ gate
+  `ui` khi không khai `devUrl`.
 
 ### Yêu cầu gốc và soi spec hai bước
 

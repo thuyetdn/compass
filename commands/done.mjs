@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { findRoot, specPath, configPath } from '../lib/paths.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
+import { designWarning } from '../lib/design-evidence.mjs';
 import { rulesFor } from '../lib/task-types.mjs';
 import { readGates, verifyAllGates, writeGate, parseSlot, slotFor } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
@@ -87,7 +88,18 @@ function conventionPending(root, phamVi, scope) {
   return lines.length ? ['', ...lines] : [];
 }
 
+// CP-134: `check` bỏ gate ui khi không khai devUrl, nên `done` cũng nhắc khi spec có ảnh thiết kế mà chưa có
+// ảnh so sánh. Chỉ thêm một dòng: verdict, exit code và bản ghi giữ nguyên.
 export function doneCommand({ cwd, taskId }) {
+  const result = doneVerdict({ cwd, taskId });
+  const root = taskId ? findRoot(cwd) : null;
+  const file = root ? specPath(root, taskId) : null;
+  if (!file || !existsSync(file)) return result;
+  const warning = designWarning(root, taskId, parseSpec(readFileSync(file, 'utf8')));
+  return warning ? { ...result, output: `${result.output}\n${warning}` } : result;
+}
+
+function doneVerdict({ cwd, taskId }) {
   if (!taskId) return { exitCode: 2, output: 'Thiếu task id.\nDùng: compass done <id>' };
 
   const root = findRoot(cwd);
