@@ -246,8 +246,9 @@ Gate đỏ khi file nguồn đổi sau lần sinh cuối, và `done` gọi nó �
 **Gate so blob id, theo `.gitignore`, và chỉ phán repo của task** (CP-121, issue #10):
 
 - **Danh sách file lấy qua git**, như `sourceHash`: thư mục bị ignore (`.venv`, `vendor`) không bị đi
-  vào, worktree liên kết bị bỏ, file chưa theo dõi nằm sau symlink hay junction cũng bị bỏ. Ngoài git
-  thì đi cây như trước.
+  vào, worktree liên kết bị bỏ, file chưa theo dõi nằm sau symlink hay junction cũng bị bỏ. Gốc không có git
+  mà khai `repos` thì mỗi repo có `.git` riêng vẫn liệt kê bằng git của chính repo đó (CP-135); chỉ phần nằm
+  ngoài các repo đó mới đi cây. Không có git nào thì đi cây như trước.
 - **Manifest ghi blob id** của từng file (`git:<id>`), mã băm của `components.json` và phiên bản Compass
   đã quét. Lúc kiểm tra, gate so blob id hiện tại với manifest, không đọc lại file git đã biết là không đổi,
   và so mã băm của `components.json` thay vì quét lại mọi component. Manifest của một phiên bản
@@ -1068,8 +1069,10 @@ Gate nào đọc code mà thiếu `sourceHash` thì bị coi là bản ghi cũ v
 `sourceHash` theo `.gitignore`, như gate `secrets`. Trong git, nó chỉ băm file git biết: đang theo dõi,
 hay mới mà chưa bị ignore. Repo con có git riêng (kể cả repo khai trong `repos` mà git của gốc ignore) thì
 dùng git của chính nó. Thư mục bị ignore như `.venv` hay `vendor` không bị đọc, nên sửa trong đó không
-làm bằng chứng cũ đi. File `.env` bị ignore vẫn tính theo kích thước. Ngoài git, hay git không đọc được,
-thì đi cả cây như trước. Muốn một thư mục nặng ra khỏi `sourceHash` thì thêm nó vào `.gitignore`.
+làm bằng chứng cũ đi. File `.env` bị ignore vẫn tính theo kích thước. Gốc không có git (dự án nhiều repo, mỗi
+repo một git) thì repo khai có `.git` riêng dùng git của chính repo đó, phần còn lại đi cây (CP-135); nâng lên bản
+này thì task đang mở ở kiểu dự án đó cần chạy lại `compass check` một lần. Không có git nào, hay git không đọc
+được, thì đi cả cây như trước. Muốn một thư mục nặng ra khỏi `sourceHash` thì thêm nó vào `.gitignore`.
 
 **`sourceHash` là của một task, không của cả gốc** (CP-120, issue #10). Ba điều:
 
