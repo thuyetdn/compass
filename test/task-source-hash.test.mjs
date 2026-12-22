@@ -12,6 +12,7 @@ import { testCommand } from '../commands/test.mjs';
 import { reviewCommand } from '../commands/review.mjs';
 import { knowledgeCommand } from '../commands/knowledge.mjs';
 import { measureGrowth } from './helpers/growth.mjs';
+import { countIo } from './helpers/io-count.mjs';
 import { coverageFor, briefIdIn } from './helpers/review.mjs';
 import { exemptAll } from './helpers/red-first.mjs';
 
@@ -452,16 +453,16 @@ test('CP-120-P1 20 out-of-scope repos cost at most half of the 3.5.2 whole-root 
   assert.ok(ratio >= 2, `băm của task chỉ nhanh hơn ${ratio.toFixed(1)}×`);
 });
 
-test('CP-120-P2 3,000 tracked files with 5 modified cost at most a third of the 3.5.2 hash', async () => {
-  const { hash: old } = await oldSourceHash();
+// Đếm thay cho đo thời gian (CP-138): phần còn lại của bản mới là khởi động git, nên tỉ số với bản cũ
+// tùy máy. Bản cũ mở mọi file; CP-138-EC1 giữ bằng chứng là bộ đếm thấy được điều đó.
+test('CP-120-P2 3,000 tracked files with 5 modified: no source file is opened, at most 4 git processes', () => {
   const root = initGit(tempDir('compass-cp120p2-'));
   put(root, '.compass/config.json', JSON.stringify({ test: 'node -e 0' }));
-  const blob = 'y'.repeat(4096);
-  for (let i = 0; i < 3000; i++) put(root, `src/d${i % 30}/f${i}.js`, `${blob}${i}\n`);
+  for (let i = 0; i < 3000; i++) put(root, `src/d${i % 30}/f${i}.js`, `${i}\n`);
   commit(root, 'base');
   put(root, '.compass/T-1/spec.md', SPEC({ scope: 'src/' }));
   for (let i = 0; i < 5; i++) put(root, `src/d${i}/f${i}.js`, `changed ${i}\n`);
-  const result = measureGrowth({ run: (n) => (n === 1 ? hash(root) : old.hashSource(root)), small: 1, large: 4, pairs: 3, warmup: 1 });
-  const ratio = bestOf(result);
-  assert.ok(ratio >= 3, `băm của task chỉ nhanh hơn ${ratio.toFixed(1)}×`);
+  const io = countIo(() => hash(root));
+  assert.deepEqual(io.opened.filter((f) => path.resolve(f).startsWith(path.join(root, 'src') + path.sep)), []);
+  assert.ok(io.spawned.length <= 4, io.spawned.join('\n'));
 });

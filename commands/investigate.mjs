@@ -52,7 +52,8 @@ export function investigateCommand({ cwd, taskId, close }) {
 
     let template;
     try {
-      template = readFileSync(TEMPLATE, 'utf8');
+      // Git trên Windows (`core.autocrlf`) checkout template với CRLF; file sinh ra luôn dùng LF (CP-138).
+      template = readFileSync(TEMPLATE, 'utf8').replaceAll('\r\n', '\n');
     } catch (err) {
       return { exitCode: 2, output: `Không đọc được template điều tra: ${err.message}` };
     }

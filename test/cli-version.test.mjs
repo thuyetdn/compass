@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyTree } from './helpers/copy-tree.mjs';
 
 // CP-77 — `compass --version` in phiên bản của chính bản CLI đang chạy. Mọi test
 // chạy CLI như một tiến trình con và chỉ đo thứ người dùng thấy được: stdout, mã
@@ -26,9 +27,8 @@ const emptyDir = (prefix = 'compass-ver-') => mkdtempSync(path.join(tmpdir(), pr
 function copyCli(parent = emptyDir('compass-dist-')) {
   const dist = path.join(parent, 'compass');
   mkdirSync(dist, { recursive: true });
-  for (const entry of ['cli.mjs', 'package.json', 'lib', 'commands', 'templates']) {
-    cpSync(path.join(ROOT, entry), path.join(dist, entry), { recursive: true });
-  }
+  for (const file of ['cli.mjs', 'package.json']) copyFileSync(path.join(ROOT, file), path.join(dist, file));
+  for (const dir of ['lib', 'commands', 'templates']) copyTree(path.join(ROOT, dir), path.join(dist, dir));
   return dist;
 }
 
