@@ -140,7 +140,9 @@ export function initCommand({ cwd, taskId, type, from = null, findings = null })
   }
 
   mkdirSync(taskDir(root, taskId), { recursive: true });
+  // Git trên Windows (`core.autocrlf`) checkout template với CRLF; file sinh ra luôn dùng LF (CP-138).
   const filled = readFileSync(TEMPLATE, 'utf8')
+    .replaceAll('\r\n', '\n')
     .replaceAll('{{taskId}}', taskId)
     .replaceAll('{{type}}', type)
     .replaceAll('{{minTests}}', String(rules.minTests))

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { hashSource } from '../lib/source-hash.mjs';
 import { initRepo } from './helpers/git-repo.mjs';
-import { measureGrowth } from './helpers/growth.mjs';
+import { countIo } from './helpers/io-count.mjs';
 
 // CP-117 — mã băm nguồn chỉ đọc file git biết. Bản cũ đọc mọi file trừ tám tên thư mục, bỏ qua
 // `.gitignore`: một `.venv` 4,7 GB làm một lần băm quá 10 phút trên một dự án nhiều repo.
@@ -214,20 +214,23 @@ test('CP-117-S1 a tracked symlink to a file outside the root is never read', (t)
   assert.equal(hashSource(root), before);
 });
 
-test('CP-117-P1 an ignored folder of 5,000 files costs at most a fifth of walking it', () => {
+// Đếm thay cho đo thời gian (CP-138): tỉ số với bản đi cây tùy giá khởi động git và tải của máy lúc đo.
+test('CP-117-P1 an ignored folder of 5,000 files: git opens none of them, walking opens them all', () => {
   const build = (root) => {
     for (let i = 0; i < 50; i++) write(root, `src/f${i}.js`, `export const f${i} = ${i};\n`);
-    const blob = 'x'.repeat(4096);
-    for (let i = 0; i < 5000; i++) write(root, `ignored/d${i % 50}/f${i}.txt`, blob);
+    for (let i = 0; i < 5000; i++) write(root, `ignored/d${i % 50}/f${i}.txt`, 'x');
     write(root, '.gitignore', 'ignored/\n');
   };
+  const openedIgnored = (root, io) => new Set(io.opened.map((f) => path.resolve(f)).filter((f) => f.startsWith(path.join(root, 'ignored') + path.sep))).size;
   const repo = initRepo(tempDir('compass-cp117p1g-'));
   build(repo);
   commitAll(repo);
   const plain = tempDir('compass-cp117p1p-');
   build(plain);
 
-  // Nhãn cỡ 1 là bản git, 4 là bản đi cây: tỉ số đo được là thời gian đi cây chia thời gian git.
-  const result = measureGrowth({ run: (n) => hashSource(n === 1 ? repo : plain), small: 1, large: 4, pairs: 3, warmup: 1 });
-  assert.ok(result.ratio >= 5, `đi cây chỉ chậm hơn ${result.ratio.toFixed(1)}× (các cặp ${result.ratios.map((r) => r.toFixed(1)).join(' · ')})`);
+  const viaGit = countIo(() => hashSource(repo));
+  assert.equal(openedIgnored(repo, viaGit), 0);
+  assert.ok(viaGit.spawned.length <= 2, viaGit.spawned.join('\n'));
+  // Cùng cây mà không có git thì đi cây: bộ đếm thấy đủ, nên quay lại đi cây là test trên đỏ.
+  assert.equal(openedIgnored(plain, countIo(() => hashSource(plain))), 5000);
 });

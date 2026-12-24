@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { knowledgeCommand } from '../commands/knowledge.mjs';
 import { beginHashSession, endHashSession, taskSourceHash } from '../lib/task-hash.mjs';
 import { measureGrowth } from './helpers/growth.mjs';
+import { countIo } from './helpers/io-count.mjs';
 
 // CP-121 — issue #10 mục 3: gate knowledge so blob id của git, lấy danh sách file qua git, và ở dự án
 // nhiều repo chỉ phán repo của task.
@@ -341,7 +342,9 @@ test('CP-121-S3 multi-repo with a Phạm vi entry a/../b: an edit in b is red', 
 // `measureGrowth` là cặp tệ nhất, nên một lần máy khựng giữa suite đủ làm đỏ một gate không chậm.
 const bestOf = (result) => Math.min(...result.large) / Math.min(...result.small);
 
-test('CP-121-P1 3,000 unchanged files: the check costs at most a fifth of the previous check', async () => {
+// Trần thời gian là 2,5 lần (CP-138): đo được 7,0 lần khi chạy riêng, 4,7 lần giữa cả suite. Phần không tùy
+// máy là phép đếm: gate mới không mở file nguồn nào, gate cũ mở đủ 3.000 (nên bộ đếm có thể đỏ).
+test('CP-121-P1 3,000 unchanged files: none is opened and the check is at least 2.5x faster than the previous check', async () => {
   const old = await oldKnowledge();
   const files = {};
   for (let i = 0; i < 3000; i++) files[`src/d${i % 30}/C${i}.jsx`] = `import { C${(i + 1) % 3000} } from './x';\n${comp(`C${i}`)}`;
@@ -356,44 +359,41 @@ test('CP-121-P1 3,000 unchanged files: the check costs at most a fifth of the pr
     taskSourceHash(fresh, 'T-1');
     const result = measureGrowth({ run: (n) => (n === 1 ? gate(fresh) : old.knowledgeCommand({ cwd: prev, taskId: 'T-1' })), small: 1, large: 5, pairs: 3, warmup: 1 });
     const ratio = bestOf(result);
-    assert.ok(ratio >= 5, `gate mới chỉ nhanh hơn ${ratio.toFixed(1)}×`);
+    assert.ok(ratio >= 2.5, `gate mới chỉ nhanh hơn ${ratio.toFixed(1)}×`);
+    const openedIn = (root, run) => {
+      const io = countIo(run);
+      assert.equal(io.value.exitCode, 0, io.value.output);
+      const src = path.join(root, 'src') + path.sep;
+      return new Set(io.opened.map((f) => path.resolve(f)).filter((f) => f.startsWith(src))).size;
+    };
+    assert.equal(openedIn(fresh, () => gate(fresh)), 0);
+    assert.equal(openedIn(prev, () => old.knowledgeCommand({ cwd: prev, taskId: 'T-1' })), 3000);
   } finally {
     endHashSession();
   }
 });
 
-test('CP-121-P2 10 out-of-scope repos of 300 files, one edited: at most a third of the previous check', async () => {
-  const old = await oldKnowledge();
-  const build = () => {
-    const root = initGit(tempDir('compass-cp121p2-'));
-    const names = ['in', ...Array.from({ length: 10 }, (_, i) => `r${i}`)];
-    put(root, '.gitignore', names.map((n) => `/${n}/`).join('\n') + '\n');
-    put(root, '.compass/config.json', JSON.stringify({ test: 'node -e 0', repos: Object.fromEntries(names.map((n) => [n, { test: 'node -e 0' }])) }));
-    put(root, '.knowledge/decided/notes.md', '# notes\n');
-    commit(root, 'ws');
-    for (const n of names) {
-      const dir = initGit(path.join(root, n));
-      for (let i = 0; i < (n === 'in' ? 20 : 300); i++) put(dir, `src/C${i}.jsx`, comp(`C${i}`));
-      commit(dir);
-    }
-    put(root, '.compass/T-1/spec.md', SPEC('in/'));
-    return root;
-  };
-  const fresh = build();
-  const prev = build();
-  sync(fresh);
-  old.knowledgeCommand({ cwd: prev, sync: true });
-  put(fresh, 'r0/src/C0.jsx', comp('C0', 'return 9;'));
-  put(prev, 'r0/src/C0.jsx', comp('C0', 'return 9;'));
-  assert.equal(gate(fresh).exitCode, 0);
-  // Đo như `compass check` chạy gate, như P1: mã băm của task đã tính một lần cho cả lượt.
-  beginHashSession();
-  try {
-    taskSourceHash(fresh, 'T-1');
-    const result = measureGrowth({ run: (n) => (n === 1 ? gate(fresh) : old.knowledgeCommand({ cwd: prev, taskId: 'T-1' })), small: 1, large: 4, pairs: 3, warmup: 1 });
-    const ratio = bestOf(result);
-    assert.ok(ratio >= 3, `gate mới chỉ nhanh hơn ${ratio.toFixed(1)}×`);
-  } finally {
-    endHashSession();
+// Đếm thay cho đo thời gian (CP-138): phần còn lại của gate mới là khởi động git, nên tỉ số với gate cũ
+// tùy máy. Repo ngoài Phạm vi tốn 0 file và 0 lần gọi git, nên gate không lớn theo chúng.
+test('CP-121-P2 10 out-of-scope repos of 300 files, one edited: none of their files opened, no git run there', () => {
+  const root = initGit(tempDir('compass-cp121p2-'));
+  const names = ['in', ...Array.from({ length: 10 }, (_, i) => `r${i}`)];
+  put(root, '.gitignore', names.map((n) => `/${n}/`).join('\n') + '\n');
+  put(root, '.compass/config.json', JSON.stringify({ test: 'node -e 0', repos: Object.fromEntries(names.map((n) => [n, { test: 'node -e 0' }])) }));
+  put(root, '.knowledge/decided/notes.md', '# notes\n');
+  commit(root, 'ws');
+  for (const n of names) {
+    const dir = initGit(path.join(root, n));
+    for (let i = 0; i < (n === 'in' ? 20 : 300); i++) put(dir, `src/C${i}.jsx`, comp(`C${i}`));
+    commit(dir);
   }
+  put(root, '.compass/T-1/spec.md', SPEC('in/'));
+  sync(root);
+  put(root, 'r0/src/C0.jsx', comp('C0', 'return 9;'));
+  const io = countIo(() => gate(root));
+  assert.equal(io.value.exitCode, 0, io.value.output);
+  const outside = names.slice(1).map((n) => path.join(root, n) + path.sep);
+  assert.deepEqual(io.opened.filter((f) => outside.some((dir) => path.resolve(f).startsWith(dir))), []);
+  // Đo được 12 lần gọi; thêm một lần cho mỗi repo ngoài Phạm vi là 22, vượt trần.
+  assert.ok(io.spawned.length <= 15, io.spawned.join('\n'));
 });
