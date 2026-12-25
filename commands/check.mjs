@@ -6,7 +6,7 @@ import { rulesFor } from '../lib/task-types.mjs';
 import { specCommand } from './spec.mjs';
 import { testCommand } from './test.mjs';
 import { info, hint } from '../lib/report.mjs';
-import { taskSourceHash, beginHashSession, endHashSession } from '../lib/task-hash.mjs';
+import { taskSourceHash, beginHashSession, endHashSession, sourceChangeText } from '../lib/task-hash.mjs';
 import { conventionCommand } from './convention.mjs';
 import { knowledgeCommand } from './knowledge.mjs';
 import { uiCommand } from './ui.mjs';
@@ -56,13 +56,16 @@ export async function checkCommand(args) {
       result.output,
       '',
       '✗ Code đã thay đổi trong lúc check chạy — bằng chứng các gate vừa ghi nói về bản cũ.',
+      ...[sourceChangeText(root, args.taskId, first).trim()].filter(Boolean).map((t) => `  ${t}`),
       '',
       hint(`Chạy lại: compass check ${args.taskId}`),
     ].join('\n'),
   };
 }
 
-async function checkOnce({ cwd, taskId, only }) {
+// `fresh`: chạy lại test và mutation kể cả khi có kết quả dùng lại được. `--only=<gate>` cũng vậy: người ta
+// gọi đúng một gate là để chạy nó.
+async function checkOnce({ cwd, taskId, only, fresh = false }) {
   if (!taskId) return { exitCode: 2, output: 'Thiếu task id.\nDùng: compass check <id>' };
 
   const root = findRoot(cwd);
@@ -97,9 +100,11 @@ async function checkOnce({ cwd, taskId, only }) {
 
   // `spec`, `knowledge`, `review` đọc spec, tài liệu và diff — đều là thứ của
   // cả task, không của riêng repo nào. Chạy một lần ở gốc.
+  const reuse = !fresh && !only;
   const CHUNG = ['spec', 'knowledge', 'secrets', 'review'];
 
-  const cfg = loadConfig(root);
+  // Đọc cả config riêng của task: nó hỏng thì dừng ngay, không để tới gate `mutation` mới báo.
+  const cfg = loadConfig(root, taskId);
   if (!cfg.ok) return { exitCode: 2, output: cfg.errors.join("\n") };
 
   // Repo khai mà chưa có trên máy, ngoài Phạm vi: bỏ qua và nói ra (CP-103, issue #6).
@@ -135,7 +140,7 @@ async function checkOnce({ cwd, taskId, only }) {
     // `test` tự lặp bên trong: nó cần gộp kết quả mọi repo rồi mới đối chiếu
     // ID một lần. Chia case theo repo thì backend đòi cả case frontend.
     if (gate === 'test') {
-      const result = await run({ cwd: root, taskId, repos: daChon, gateRoot: root });
+      const result = await run({ cwd: root, taskId, repos: daChon, gateRoot: root, reuse });
       lines.push(result.output);
       if (result.exitCode !== 0) return { exitCode: result.exitCode, output: lines.join("\n") };
       continue;
@@ -165,7 +170,7 @@ async function checkOnce({ cwd, taskId, only }) {
 
       // Gate chung chạy ở gốc nhận `repo: null` như trước. Gate theo repo nhận tên
       // repo và tự đo đúng thư mục, đúng config đã gộp của repo đó.
-      const result = await run({ cwd: repo.dir, taskId, repo: repo.name, gateRoot: root });
+      const result = await run({ cwd: repo.dir, taskId, repo: repo.name, gateRoot: root, ...(gate === 'mutation' ? { reuse } : {}) });
       lines.push(repo.name === null ? result.output : `[${repo.name}] ${result.output}`);
       if (result.exitCode !== 0) {
         // Dừng ngay: chạy tiếp repo sau chỉ tốn thời gian cho một kết quả đã đỏ.

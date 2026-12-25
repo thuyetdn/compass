@@ -609,7 +609,8 @@ test('CP-106-EC2 a requirement change opens a spec-delta round, review-mechanics
   setLine(root, 2, 'export const v2 = "fixed";');
   let r = run(root);
   assert.doesNotMatch(r.output, /làm lại từ vòng 1/);
-  assert.match(briefText(root), /vòng 2 \(spec đổi\)/);
+  // Issue #17: code cũng đổi, nên một vòng xét cả câu spec lẫn bản sửa.
+  assert.match(briefText(root), /vòng 2 \(spec đổi và bản sửa\)/);
 
   const other = makeRepo();
   round1Major(other);

@@ -89,8 +89,8 @@ Claude tự chạy quy trình:
 6. Gate `review` sinh brief, và Claude giao brief cho một agent khác, không mang lịch sử chat. Agent
    đó soi theo 10 tiêu chí và quyết từng finding `fix` hay `kept` theo rubric. Claude sửa các finding
    `fix`, rồi vòng 2 chỉ kiểm tra bản sửa, không soi lại toàn bộ. Spec đổi sau khi đã soi thì vòng sau chỉ
-   xét câu vừa đổi (vòng `spec-delta`), không làm lại từ vòng 1. Bản sửa thêm hay đổi code phải
-   nêu tên một test đang pass (`redTest`); gỡ cơ chế (`revert`) thì không cần.
+   xét câu vừa đổi (vòng `spec-delta`), không làm lại từ vòng 1; code đổi cùng lúc thì vòng đó soi luôn bản sửa
+   và cần hai agent soi độc lập. Bản sửa thêm hay đổi code phải nêu tên một test đang pass (`redTest`); gỡ cơ chế (`revert`) thì không cần.
 7. `done` — chỉ exit 0 mới được báo hoàn thành.
 
 Khi gate đỏ, Claude không được bỏ qua. Nó sửa rồi chạy lại.
@@ -314,7 +314,8 @@ compass --version                     # in phiên bản đang cài
 compass status                        # đọc config, kiểm tra trước khi bắt đầu
 compass init T-001 --type=feature-s   # tạo spec skeleton
 compass spec T-001                    # gate: spec hợp lệ?
-compass check T-001                   # chạy mọi gate áp dụng
+compass check T-001                   # chạy mọi gate áp dụng; dùng lại test và mutation xanh khi chỉ spec hay config đổi
+compass check T-001 --fresh           # chạy lại thật mọi gate
 compass done T-001                    # cổng cuối
 compass convention --draft            # soạn nháp conventions.md từ config và code
 compass convention --draft --repo=be  # soạn nháp convention riêng của repo be
@@ -342,6 +343,19 @@ test ID trong output:
 | `node --test` | chạy sẵn |
 | Vitest | `vitest run --reporter=tap` |
 | Jest | `jest --verbose` |
+| Jest 30 trở lên, chạy dưới agent | `jest <đường dẫn test> --verbose --reporters=default` (đường dẫn đặt trước `--reporters`) |
+
+### Lệnh chỉ đúng với một task
+
+`testOnly` và `mutation` viết riêng cho một task thì đặt ở `.compass/<id>/config.json`. File đó đè lên config chung
+theo từng khóa, và chỉ cho task đó. `"mutation": { "link": ["node_modules"], … }` nối `node_modules` của repo vào
+worktree tạm, thay cho lệnh `ln -s` với đường dẫn của máy.
+
+### File công cụ sinh ra làm gate cũ
+
+Index của công cụ tra code hay báo cáo do test ghi ra tự đổi giữa hai lệnh, và gate báo "code đã đổi". Khai chúng
+vào `"hashExclude": ["tool-index/", "**/report.md"]`, đường dẫn tính từ gốc. File git đang theo dõi, file trong
+Phạm vi của task và file `.env` không bao giờ bị loại. File sinh ra nằm trong Phạm vi thì thêm vào `.gitignore`.
 
 ### Khi một ID khớp nhiều test
 
@@ -391,8 +405,12 @@ Hai loại việc: BUILD (`init` → `spec` → `check` → `done`) và điều 
 ## Phát triển
 
 ```bash
-npm test           # suite chính, 1694 test, ~100 giây
+npm test           # suite chính, ~2.500 test; tự xóa các dự án tạm nó tạo ra
 npm run test:deep  # 17 test qua CLI thật trên examples/todo, ~115 giây
+
+# so tốc độ, độ đúng và chỗ chiếm đĩa với một bản khác; thêm --suite để đo cả `npm test`
+git worktree add --detach ../compass-base origin/main
+node bench/compare.mjs --base=../compass-base
 ```
 
 Suite sâu cần Playwright ở `examples/todo`; thiếu thì nó skip kèm hướng dẫn cài, không fail.

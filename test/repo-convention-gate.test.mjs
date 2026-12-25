@@ -576,13 +576,13 @@ test('CP-103-S4 approve does not read a draft reached through a junction', (t) =
 
 test('CP-103-P1 matching root rules against a repo grows linearly with its files', () => {
   const dirs = {};
-  for (const n of [500, 2000]) {
+  for (const n of [1500, 6000]) {
     const dir = mkdtempSync(path.join(tmpdir(), `compass-cp103-p1-${n}-`));
     for (let i = 0; i < n; i += 1) put(dir, `src/d${i % 50}/f${i}.ts`, '');
     dirs[n] = dir;
   }
   const rules = Array.from({ length: 5 }, (_, i) => ({ id: `r${i}`, scope: `.compass/scripts${i}/**` }));
-  const result = measureGrowth({ run: (n) => rulesTouching(dirs[n], rules, { prefix: 'be' }), small: 500, large: 2000, pairs: 3, warmup: 1 });
+  const result = measureGrowth({ run: (n) => rulesTouching(dirs[n], rules, { prefix: 'be' }), small: 1500, large: 6000, pairs: 3, warmup: 1 });
   assertLinear(result, 8);
 });
 

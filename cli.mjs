@@ -47,7 +47,7 @@ Dùng:
                                 soi PR của người khác theo mười tiêu chí
   compass pr <số PR|nhánh|sha> --task=<id> [--base=<nhánh>]
                                 PR của chính bạn: chạy vòng 1 gate review của task trên PR
-  compass check <id>
+  compass check <id> [--fresh]  dùng lại kết quả test và mutation xanh khi chỉ spec hay config đổi; --fresh để chạy lại thật
   compass done <id> [--no-rerun]  tự chạy lại gate máy đã cũ trước khi phán; --no-rerun để tắt
   compass status [id]           không có id: in cấu hình repo
 
@@ -182,7 +182,7 @@ async function main() {
         result = reviewCommand({ cwd, taskId });
         break;
       case 'check':
-        result = await checkCommand({ cwd, taskId, only: flags.only });
+        result = await checkCommand({ cwd, taskId, only: flags.only, fresh: flags.fresh === true });
         break;
       case 'done':
         result = await doneWithRerun({ cwd, taskId, noRerun: flags['no-rerun'] === true });

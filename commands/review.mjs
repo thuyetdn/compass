@@ -13,11 +13,11 @@ import { readCrossRecord, crossRound } from '../lib/cross-review.mjs';
 import { collectContext } from '../lib/review-context.mjs';
 import { taskDiffSetup } from '../lib/task-diff.mjs';
 import { preflightProblems, environmentSection, migrationGlobs } from '../lib/preflight.mjs';
-import { mutationProblems, survivorsOf, mutantSection } from '../lib/mutation.mjs';
+import { mutationProblems, survivorsOf, mutantSection, taskMutantLimits } from '../lib/mutation.mjs';
 import { ENV_SECTION } from '../lib/spec-validator.mjs';
 import { notSkipped } from '../lib/workspace-git.mjs';
 import { writeGate, readGate, verifyAllGates } from '../lib/gate-store.mjs';
-import { taskSourceHash } from '../lib/task-hash.mjs';
+import { sourceChangeText, taskSourceHash } from '../lib/task-hash.mjs';
 import { passingTitles } from '../lib/test-parser.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { rulesFor } from '../lib/task-types.mjs';
@@ -116,7 +116,7 @@ function testTitlesOf(root, taskId) {
   const record = untrusted.includes('test') ? null : readGate(root, taskId, 'test');
   if (!record) return { ok: false, reason: `gate test chưa có bản ghi tin được. ${run}` };
   if (record.exitCode !== 0) return { ok: false, reason: `gate test chưa xanh. ${run}` };
-  if (record.sourceHash !== taskSourceHash(root, taskId)) return { ok: false, reason: `code đã đổi sau khi gate test chạy. ${run}` };
+  if (record.sourceHash !== taskSourceHash(root, taskId)) return { ok: false, reason: `code đã đổi sau khi gate test chạy.${sourceChangeText(root, taskId, record.sourceHash)} ${run}` };
   if (!record.outputHash) return { ok: false, reason: `gate test không chạy lệnh test nào, nên không có log. ${run}` };
   let text;
   try {
@@ -176,7 +176,15 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
   // Lens của một vòng verify hay spec-delta (CP-126): chỉ lens còn finding chờ sửa ở vòng verify.
   const lensesOf = (kind, priors) => {
     const need = requiredLenses(lenses, { kind, priors });
-    return { lenses: lensSection(taskId, need, { reduced: need.length < lenses.length }) + designText(need), lensNames: need };
+    return { lenses: lensSection(taskId, need, { reduced: need.length < lenses.length, delta: kind === 'delta' }) + designText(need), lensNames: need };
+  };
+  // Vòng `delta` cần hai người soi trở lên, kể cả khi dự án không khai lens nào.
+  const reviewersText = (n) => `${n === 2 ? 'hai' : n} người soi độc lập`;
+  const deltaHint = (names) => {
+    const files = names.map((n) => `.compass/${taskId}/evidence/findings/${n}.json`).join(', ');
+    return hint(names.length === 1
+      ? `Đưa brief cho một agent KHÁC người đã nộp, và đừng cho nó thấy kết quả đã có. Nó ghi vào ${files}. Rồi chạy lại: ${rerunCmd}`
+      : `Đưa brief cho ${names.length === 2 ? 'hai' : names.length} agent KHÁC nhau, không ai thấy kết quả của ai. Mỗi agent ghi một file, thay cho findings.json: ${files}. Rồi chạy lại: ${rerunCmd}`);
   };
   // Preflight khai mà chưa xanh trên code và config hiện tại thì không sinh brief (CP-108):
   // agent không đọc code mà lint, typecheck hay kiểm tra migration đã bắt được lỗi. Bản ghi
@@ -306,7 +314,7 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
   const envOf = (collected) => environmentSection({ envText, collected, globs });
   // Mutant sống của gate mutation (CP-109): vào brief vòng 1 và id của nó. Không có thì rỗng.
   const survivors = survivorsOf(root, taskId, spec);
-  const mutantText = mutantSection(survivors);
+  const mutantText = mutantSection(survivors, taskMutantLimits(root, taskId, spec));
   const idOf = (collected) => briefIdFor(specForBrief(),collected.diff, contextOf(collected).text + publicOf(collected) + envOf(collected) + mutantText + prTextOf(collected));
 
   // Vòng soi (CP-106). Sổ cái nói các vòng đã chấm; spec đổi phần yêu cầu, sổ sai chữ ký
@@ -433,8 +441,10 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     brief: briefFor(collected), id: idOf(collected), diffShown: collected.diff, hunks: null,
   });
   // `specDiff` (CP-125): có thì đây là vòng `spec-delta` — diff là diff hiện tại của task, không phải bản sửa.
-  // `codePending` (CP-125 F2): vòng spec-delta mà code cũng đổi từ vòng trước; phần code đó chưa ai soi.
-  const verifyTarget = (collected, { round, prev, priors, diff, files, snap, newRound, specDiff = null, codePending = false }) => {
+  // `taskDiff` (issue #17): spec và code cùng đổi, nên một vòng `delta` xét cả hai. `diff` là bản sửa, như vòng
+  // verify, còn `taskDiff` là diff hiện tại của task, để đối chiếu câu spec mới với phần code không đổi.
+  const verifyTarget = (collected, { round, prev, priors, diff, files, snap, newRound, specDiff = null, taskDiff = null }) => {
+    const kind = specDiff === null ? 'verify' : (taskDiff === null ? 'spec-delta' : 'delta');
     const open = openFindings(priors);
     const all = new Map(priors.flatMap((r) => r.findings).map((f) => [f.id, f]));
     const chains = new Map(open.map((f) => [f.id, chainOf(all, f.id)]));
@@ -445,16 +455,16 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     const usedIds = [...all.keys()];
     const ctx = contextOf(collected).text;
     const history = specDiff === null ? '' : historyText(priors);
-    const deltaKey = specDiff === null ? '' : `\nspec-delta:\n${specDiff}\n${history}`;
+    const deltaKey = specDiff === null ? '' : `\nspec-delta:\n${specDiff}\n${history}${taskDiff === null ? '' : `\ntask:\n${taskDiff}`}`;
     const id = briefIdFor(specForBrief(), diff, `${ctx}${publicOf(collected)}${envOf(collected)}\nverify:${round}\n${openFindingsText(open, chains, relisted)}\n${usedIds.join(',')}${deltaKey}`);
     return {
-      ok: true, round, kind: specDiff === null ? 'verify' : 'spec-delta', priors, prev, newRound, snap, id, diffShown: diff, codePending,
-      hunks: specDiff === null ? parseHunks(diff) : null,
+      ok: true, round, kind, priors, prev, newRound, snap, id, diffShown: diff,
+      hunks: kind === 'spec-delta' ? null : parseHunks(diff),
       brief: buildVerifyBrief({
         taskId, round, spec: specForBrief(), diff, files, briefId: id, open, chains, relisted, usedIds,
         context: ctx, secretsPublic: publicOf(collected), environment: envOf(collected),
-        ...lensesOf(specDiff === null ? 'verify' : 'spec-delta', priors),
-        specDiff, history,
+        ...lensesOf(kind, priors),
+        specDiff, history, taskDiff,
         requirements: spec.sections.get(REQ_SECTION) ?? '',
         exemptions: exemptionsOf(),
       }),
@@ -483,21 +493,16 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     // Sổ ghi đúng danh sách ảnh chụp đã băm. Ghi danh sách hẹp hơn thì lần sau một file
     // bản sửa đã gỡ lấy lại bản trong index, và vòng đã xanh tự mở lại.
     snap.files = union(last.files);
-    // Spec đổi phần yêu cầu sau vòng cuối (CP-125, issue #12): vòng `spec-delta` xét câu vừa đổi trên code
-    // hiện tại, thay cho làm lại từ vòng 1. Không tính vào giới hạn vòng 4: nó không sửa gì.
-    // Vòng này ghi ảnh chụp code của vòng trước, không phải code hiện tại (F2 vòng 1): nó chỉ xét câu spec,
-    // nên code đổi cùng lúc phải còn là "bản sửa" cho vòng verify sau soi.
-    if (specChanged) {
-      const kept = { ok: true, trees: last.snapshot, heads: last.heads, files: last.files };
-      const moved = fixDiff(units, last.snapshot, snap.trees, union(last.files));
-      return verifyTarget(collected, {
-        codePending: !moved.ok || moved.diff !== '',
-        round: last.round + 1, prev: last, priors: rounds, diff: collected.diff, files: collected.files, snap: kept, newRound: true,
-        specDiff: lineDiff(specChanged.from, specRequirementText(readFileSync(file, 'utf8'))),
-      });
-    }
     const delta = fixDiff(units, last.snapshot, snap.trees, union(last.files));
     if (!delta.ok) return { ok: false, exitCode: 2, reason: delta.reason };
+    // Spec đổi phần yêu cầu sau vòng cuối mà code giữ nguyên (CP-125, issue #12): vòng `spec-delta` xét câu vừa
+    // đổi trên code hiện tại, thay cho làm lại từ vòng 1. Không tính vào giới hạn vòng 4: nó không sửa gì.
+    const specDiff = specChanged ? lineDiff(specChanged.from, specRequirementText(readFileSync(file, 'utf8'))) : null;
+    if (specChanged && delta.diff === '') {
+      return verifyTarget(collected, {
+        round: last.round + 1, prev: last, priors: rounds, diff: collected.diff, files: collected.files, snap, newRound: true, specDiff,
+      });
+    }
     if (delta.diff === '') {
       // Code y như lúc vòng cuối được chấm: vòng đó vẫn là vòng hiện tại.
       if (!prevOfLast) return fullTarget(collected, snap);
@@ -511,6 +516,7 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
       if (!again.ok) return { ok: false, exitCode: 2, reason: again.reason };
       return verifyTarget(collected, {
         round: last.round, prev: prevOfLast, priors: rounds.slice(0, -1), diff: again.diff, files: again.files, snap, newRound: false,
+        ...(last.kind === 'delta' ? { specDiff: lineDiff(prevOfLast.specText ?? '', last.specText ?? ''), taskDiff: collected.diff } : {}),
       });
     }
     const round = last.round + 1;
@@ -529,7 +535,7 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
         ].join('\n'),
       };
     }
-    return verifyTarget(collected, { round, prev: last, priors: rounds, diff: delta.diff, files: delta.files, snap, newRound: true });
+    return verifyTarget(collected, { round, prev: last, priors: rounds, diff: delta.diff, files: delta.files, snap, newRound: true, ...(specDiff === null ? {} : { specDiff, taskDiff: collected.diff }) });
   };
 
   // Ba chỗ dựng brief, một hình dạng. Lệch một trường là brief "hiện tại" ở pha
@@ -576,7 +582,7 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
   // Khai lens mà chỉ có findings.json: thiếu mọi lens, báo như trước CP-126.
   const submitted = lenses.length && read.kind === 'ok' && !read.lensed ? { kind: 'missing', missing: [...lenses] } : read;
   // Lời khuyên nói đúng chỗ người soi đã ghi: thư mục lens, hay findings.json (CP-111).
-  const lensMode = existsSync(path.join(evidenceDir(root, taskId), 'findings'));
+  const lensMode = read.kind === 'ok' ? read.lensed : existsSync(path.join(evidenceDir(root, taskId), 'findings'));
   const answerFile = lensMode ? 'các file trong evidence/findings/' : FINDINGS_FILE;
   const answerPath = lensMode ? `.compass/${taskId}/evidence/findings/` : `.compass/${taskId}/evidence/${FINDINGS_FILE}`;
   if (submitted.kind !== 'none') {
@@ -696,11 +702,23 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
       return { exitCode: target.exitCode, output: fail('review', target.reason.split('\n')) };
     }
     const needed = requiredLenses(lenses, target);
-    const missingLenses = submitted.lensed ? needed.filter((l) => !(submitted.present ?? []).includes(l)) : [];
+    const delta = target.kind === 'delta';
+    const missingLenses = submitted.lensed || delta ? needed.filter((l) => !(submitted.present ?? []).includes(l)) : [];
     // Chỉ đòi lens khi các file trả lời đúng brief này. File trả lời một brief cũ (spec vừa thêm ảnh thiết kế
     // nên đòi thêm lens design, CP-134) đi tiếp xuống nhánh brief cũ, để brief mới được ghi ra.
     if (missingLenses.length && briefId(source) === target.id) {
       ghiDo('lens-missing');
+      if (delta) {
+        return {
+          exitCode: 1,
+          output: [
+            fail('review', [`Vòng ${target.round} xét cả spec đổi lẫn bản sửa nên cần ${reviewersText(needed.length)}, mỗi người một file; còn thiếu: ${missingLenses.join(', ')}.`]),
+            '',
+            deltaHint(missingLenses.length === needed.length ? needed : missingLenses),
+            ...(submitted.lensed ? [] : [hint('findings.json đang có trả lời đúng brief này: đổi nó thành một trong các file trên, đừng để cả hai.')]),
+          ].join('\n'),
+        };
+      }
       return {
         exitCode: 1,
         output: [
@@ -719,7 +737,7 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     // brief thay vì bắt soi lại. Chỉ khi đó: brief bị sửa tay hay đổi vì lý do khác vẫn mở lại như cũ.
     if (answersThisBrief && target.kind !== 'spec-delta') {
       const onDisk = readFileSync(briefFile, 'utf8');
-      if (onDisk !== wanted && /^# Review brief — .*\(spec đổi\)$/m.test(onDisk)) writeFileSync(briefFile, wanted);
+      if (onDisk !== wanted && /^# Review brief — .*\((?:spec đổi|spec đổi và bản sửa)\)$/m.test(onDisk)) writeFileSync(briefFile, wanted);
     }
     const briefIsCurrent = readFileSync(briefFile, 'utf8') === wanted;
 
@@ -744,13 +762,15 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
           fail('review', [
             target.kind === 'spec-delta'
               ? `Spec đổi sau vòng ${target.prev.round} — vòng ${target.round} xét phần spec vừa đổi và đang chờ findings.`
+              : target.kind === 'delta'
+              ? `Spec và code đã đổi sau vòng ${target.prev.round} — vòng ${target.round} xét phần spec vừa đổi và bản sửa, và đang chờ findings.`
               : `Code đã đổi sau vòng ${target.prev.round} — vòng ${target.round} chỉ kiểm tra bản sửa và đang chờ findings.`,
             `Đã sinh brief vòng ${target.round}: .compass/${taskId}/${BRIEF_FILE}`,
             // Người soi vòng mới quên đổi trường brief thì đọc được ngay ở đây (CP-106).
-            `findings.json hiện có trả lời brief ${briefId(source)} của vòng trước; brief vòng ${target.round} là ${target.id}.`,
+            `${lensMode ? 'Các file trong evidence/findings/' : FINDINGS_FILE} hiện có trả lời brief ${briefId(source)} của vòng trước; brief vòng ${target.round} là ${target.id}.`,
           ]),
           '',
-          hint('Đưa brief cho một agent KHÁC. Nó ghi đè findings.json; findings vòng trước đã nằm trong sổ cái.'),
+          delta ? deltaHint(needed) : hint('Đưa brief cho một agent KHÁC. Nó ghi đè findings.json; findings vòng trước đã nằm trong sổ cái.'),
         ].join('\n'),
       };
     }
@@ -787,7 +807,8 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
             `Đã sinh brief mới: .compass/${taskId}/${BRIEF_FILE}`,
           ]),
           '',
-          hint(`Xóa ${answerPath} rồi đưa brief mới cho một agent khác soi lại.`),
+          hint(`Xóa ${answerPath}${delta ? '.' : ' rồi đưa brief mới cho một agent khác soi lại.'}`),
+          ...(delta ? [deltaHint(needed)] : []),
         ].join('\n'),
       };
     }
@@ -819,7 +840,8 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
             'Code và spec không đổi. Findings này chép từ task khác, hoặc còn lại từ lần soi trước.',
           ]),
           '',
-          hint(`Xóa ${answerPath} rồi đưa brief hiện có cho một agent khác soi.`),
+          hint(`Xóa ${answerPath}${delta ? '.' : ' rồi đưa brief hiện có cho một agent khác soi.'}`),
+          ...(delta ? [deltaHint(needed)] : []),
         ].join('\n'),
       };
     }
@@ -831,6 +853,12 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     const coverage = checkCoverage(parsed.coverage, findings, {
       conventionsDeclared: contextOf(current).conventionsDeclared,
     });
+    // Chia nhau mười tiêu chí thì mỗi tiêu chí vẫn chỉ có một người đọc.
+    if (delta) {
+      for (const g of (submitted.gaps ?? []).filter((x) => needed.includes(x.lens))) {
+        coverage.errors.push(`findings/${g.lens}.json thiếu kết luận cho: ${g.missing.join(', ')} — vòng này đòi mỗi người soi đủ mười tiêu chí`);
+      }
+    }
     if (coverage.errors.length) {
       ghiDo('coverage-invalid');
       return {
@@ -897,7 +925,7 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
 
     writeGate(root, taskId, {
       gate: 'review',
-      exitCode: blockingCount > 0 || target.codePending ? 1 : 0,
+      exitCode: blockingCount > 0 ? 1 : 0,
       checkedAt: new Date().toISOString(),
       specHash: hashFile(file),
       briefHash: existsSync(briefFile) ? hashFile(briefFile) : null,
@@ -929,7 +957,8 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
 
     const roundLabel = target.kind === 'full'
       ? `Vòng ${target.round} (soi toàn bộ).`
-      : target.kind === 'spec-delta' ? `Vòng ${target.round} (spec đổi).` : `Vòng ${target.round} (chỉ kiểm tra bản sửa).`;
+      : target.kind === 'spec-delta' ? `Vòng ${target.round} (spec đổi).`
+      : target.kind === 'delta' ? `Vòng ${target.round} (spec đổi và bản sửa).` : `Vòng ${target.round} (chỉ kiểm tra bản sửa).`;
     if (blockingCount > 0) {
       const lines = [roundLabel, `${blockingCount} finding chặn gate:`];
       if (rubric.toFix.length) lines.push('', `Cần sửa (${rubric.toFix.length}):`, ...rubric.toFix.map(show));
@@ -956,18 +985,6 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
       };
     }
 
-    // Vòng spec đổi xong mà code đổi cùng lúc chưa ai soi (F2): đỏ, và vòng sau soi phần đó như một bản sửa.
-    if (target.codePending) {
-      return {
-        exitCode: 1,
-        output: [
-          fail('review', [roundLabel, 'Phần spec đổi đã xong, nhưng code đổi cùng lúc với spec chưa ai soi.']),
-          ...notesAfter,
-          '',
-          hint(`Chạy lại: compass review ${taskId} — vòng sau soi phần code đó như một bản sửa.`),
-        ].join('\n'),
-      };
-    }
     const lines = [pass('review', findings.length === 0
       ? 'không có finding nào'
       : `${findings.length} finding, không cái nào chặn`), roundLabel];
@@ -1033,9 +1050,10 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
           : onlyContext
           ? 'Brief đã đổi dù spec và code của task không đổi: ngữ cảnh repo (convention, nơi gọi, tài liệu) hoặc mẫu brief của Compass đã khác.'
           : target.newRound && target.kind === 'spec-delta' ? `Spec đổi sau vòng ${target.prev.round} — vòng ${target.round} xét phần spec vừa đổi.`
+          : target.newRound && target.kind === 'delta' ? `Spec và code đã đổi sau vòng ${target.prev.round} — vòng ${target.round} xét phần spec vừa đổi và bản sửa.`
           : target.newRound ? `Code đã đổi sau vòng ${target.prev.round} — vòng ${target.round} chỉ kiểm tra bản sửa.`
           : stale ? 'Code hoặc spec đã đổi — brief cũ nói về bản cũ.' : 'Chưa ai soi diff này.',
-        target.kind === 'verify'
+        target.kind === 'verify' || target.kind === 'delta'
           ? `Brief vòng ${target.round}: .compass/${taskId}/${BRIEF_FILE}  (bản sửa, ${target.hunks.size} file)`
           : `Brief: .compass/${taskId}/${BRIEF_FILE}  (${collected.files.length} file, ${diffHash.slice(7, 15)})`,
       ];
@@ -1045,10 +1063,12 @@ function reviewOnce({ cwd, taskId, pr = null }, notes) {
     output: [
       fail('review', headline),
       '',
+      ...(target.kind === 'delta' ? [deltaHint(requiredLenses(lenses, target))] : [
       hint(`Đưa brief cho một agent KHÁC — nó không được biết gì về quá trình làm task này.`),
       hint(lenses.length
         ? `Mỗi lens một agent khác nhau, ghi vào .compass/${taskId}/evidence/findings/<lens>.json (${lenses.join(', ')}), rồi chạy lại: ${rerunCmd}`
         : `Agent ghi kết quả vào .compass/${taskId}/evidence/${FINDINGS_FILE}, rồi chạy lại: ${rerunCmd}`),
+      ]),
     ].join('\n'),
   };
 }

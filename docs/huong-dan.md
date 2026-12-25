@@ -37,6 +37,7 @@ test**, vì Compass đối chiếu test ID theo tên:
 | `node --test` | chạy sẵn |
 | Vitest | `vitest run --reporter=tap` |
 | Jest | `jest --verbose` |
+| Jest 30 trở lên, chạy dưới agent | `jest <đường dẫn test> --verbose --reporters=default` (đường dẫn đặt trước `--reporters`) |
 
 ## Task đầu tiên
 
@@ -63,9 +64,14 @@ ghi kết quả vào `.compass/TD-001/evidence/findings.json`. Chạy lại `che
 Gate máy cũ vì code hay config đổi thì `done` tự chạy lại `check` một lần rồi mới phán. Nó không tự chạy
 lại khi spec đổi, khi bản ghi bị sửa tay, hay khi task có review mà code đã đổi; `--no-rerun` để tắt hẳn.
 
+Khi chỉ spec hay config đổi, `check` dùng lại kết quả `test` và `mutation` xanh của lần trước, và nói ra điều đó.
+Không gì đổi mà gõ lại `check` thì nó chạy thật. Vừa sửa spec vừa đổi thứ Compass không thấy (database, file git bỏ
+qua, một file sửa tay trong `node_modules`) thì gõ `compass check <id> --fresh`.
+
 Spec được duyệt một lần. Đổi phần yêu cầu sau khi đã soi thì review không làm lại từ vòng 1: vòng sau là
 vòng `spec-delta`, người soi chỉ xét câu vừa đổi trên code hiện tại và ghi `"specDelta"` (`wording` hay
-`behaviour`) kèm lý do.
+`behaviour`) kèm lý do. Code cũng đổi thì cùng vòng đó soi luôn bản sửa, và cần hai agent soi độc lập chạy song
+song, mỗi agent một file. Vì vậy hãy sửa xong cả spec lẫn code rồi mới chạy `review`.
 
 Muốn chạy nhanh vài case lúc đang sửa thì khai `"testOnly"` trong config và gõ
 `compass test <id> --only H1,V2`. Lần chạy đó không tính là kết quả gate, nhưng case nào đỏ thì được ghi lại.

@@ -234,6 +234,12 @@ test('CP-58-H6 package.json keeps bin, files and scripts exactly as at the spec 
     assert.fail(`không đọc được package.json ở ${base.slice(0, 7)}`);
   }
   const now = JSON.parse(read('package.json'));
+  // Hai lệnh test nạp thêm helper dọn thư mục tạm; ngoài nó, chúng vẫn phải chạy đúng những file như trước.
+  const cleanup = '--import ./test/helpers/tmp.mjs ';
+  for (const name of ['test', 'test:deep']) {
+    assert.ok(now.scripts[name].includes(cleanup), `"${name}" không nạp helper dọn thư mục tạm`);
+    now.scripts[name] = now.scripts[name].replace(cleanup, '');
+  }
   for (const key of ['bin', 'files', 'scripts']) {
     assert.equal(JSON.stringify(now[key]), JSON.stringify(before[key]), `"${key}" đã đổi so với ${base.slice(0, 7)}`);
   }

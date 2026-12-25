@@ -579,6 +579,9 @@ chỉ trên mẫu. Gate này (CP-109) đặt nhiều nhất một mutant trên m
 - **`test`** (bắt buộc): lệnh test **nhanh**, chỉ phủ phần code task đổi. Gate chạy nó một lần trên code
   chưa đổi rồi một lần cho mỗi mutant; chạy cả suite 6 phút cho 40 mutant là 4 giờ. `setup` chạy một lần
   trước baseline (cài dependency). `max` mặc định 40, `timeout` (giây, cho cả gate) mặc định 1200.
+- **`link`**: `["node_modules"]` nối thư mục git bỏ qua từ repo thật vào worktree tạm, để config không phải mang
+  đường dẫn của máy. Nối sau `setup` và bỏ qua thứ worktree đã có, nên `npm ci` trong `setup` không chạm bản thật.
+  Lệnh test ghi vào thư mục đó thì ghi vào bản thật. Thiếu đích thì gate đỏ.
 - **Dòng nào**: dòng thêm hay sửa trong diff của task, trừ file test (`test/`, `tests/`, `__tests__/`,
   `spec/`, tên có `.test.` hay `.spec.`), tài liệu (`.md`, `.json`, `.yml`, `.html`, `.css`…), dòng trống
   và dòng comment. Nhiều hơn `max` thì lấy `max` dòng rải đều theo thứ tự diff, lần nào cũng như nhau.
@@ -842,8 +845,8 @@ vòng verify: spec, diff từ ảnh chụp vòng trước tới nay, và các fi
   định dạng và cùng trường `brief`; brief nêu đúng tên từng file. Compass gộp: finding và closure nối lại
   (id không trùng giữa các file, mỗi finding cũ một closure), coverage lấy kết luận nặng nhất (`findings`,
   rồi `insufficient`, rồi `clean`), và mỗi finding ghi `lens` là tên file trong sổ cái. Thiếu file của
-  lens đã khai là exit 1; có cả `findings.json` lẫn `findings/`, file sai tên, link, hay hai file trả lời
-  hai brief khác nhau là exit 2. Không khai thì `findings.json` vẫn như cũ. Bộ lens gợi ý: `matrix` (ma
+  lens đã khai là exit 1; có cả `findings.json` lẫn `findings/` cho cùng một vòng (bên nào còn lại từ một vòng đã
+  chấm thì được bỏ qua), file sai tên, link, hay hai file trả lời hai brief khác nhau là exit 2. Không khai thì `findings.json` vẫn như cũ. Bộ lens gợi ý: `matrix` (ma
   trận case thật), `deploy` (triển khai, vận hành), `hostile` (người dùng phá, a11y), `permissions`,
   `docs` (tài liệu so với code); CLI thì bỏ a11y.
 
@@ -851,7 +854,7 @@ vòng verify: spec, diff từ ảnh chụp vòng trước tới nay, và các fi
   `feature-m` thêm `deploy`; `feature-l` dùng sáu lens. **Vòng verify chỉ đòi lens còn việc:** lens đã ghi
   một finding còn chờ sửa (`lensFile` sổ cái ghi) phải nộp file, và file đó xét đủ mười tiêu chí trên diff
   của bản sửa; lens khác không cần nộp, file cũ của chúng (trả lời brief một vòng đã chấm) bị bỏ qua. Không
-  còn finding chờ, finding chờ không rõ lens, vòng 1 và vòng `spec-delta` thì đòi mọi lens. Lens tên
+  còn finding chờ, finding chờ không rõ lens, vòng 1, vòng `spec-delta` và vòng `delta` thì đòi mọi lens. Lens tên
   `mutation` có thêm một mục trong brief vòng 1: chỉ dòng logic, tối đa 20 mutant, chạy bằng `mutation.test`
   của config, dừng sau 20 phút, mutant chưa chạy ghi thành `Info`. Đó là lời dặn cho người soi; phần máy đo
   vẫn là gate `mutation`.
@@ -880,8 +883,17 @@ dòng trống ở phần đầu thì không tính) thì brief vòng sau có diff
 "behaviour", "note": "…" }` (khai lens thì mỗi file lens một cái): câu đổi có làm đổi kết luận trước không,
 và code hiện tại có làm đúng câu mới không. Finding mới của vòng này chỉ có `"origin": "requirement-change"`.
 Không còn finding `fix` thì vòng xanh và sổ giữ mọi vòng cũ; có thì sửa rồi qua vòng verify như thường.
-Code cũng đổi cùng lúc với spec thì vòng `spec-delta` để gate đỏ dù không còn finding: phần code đó chưa ai
-soi, và lần `review` sau mở một vòng verify cho nó.
+**Spec và code cùng đổi thì một vòng xét cả hai** (vòng `delta`, issue #17), hiện là `vòng N (spec đổi và bản sửa)`.
+Brief có diff của spec, diff của bản sửa từ vòng trước, và diff của cả task để đối chiếu. Người soi ghi `"specDelta"`,
+đóng các finding đang chờ, và mở được mọi loại `origin` của vòng verify. Vòng này tính vào giới hạn vòng 4, vì nó soi
+một bản sửa. Vì vậy hãy sửa spec và code xong cả đợt rồi mới chạy `review`.
+
+Vòng `delta` thay cho hai vòng, nên **cần ít nhất hai agent soi độc lập, chạy song song**, mỗi agent một file trong
+`evidence/findings/` và mỗi file đủ mười tiêu chí. Loại task khai từ hai lens thì đó là các lens đã khai. Khai một
+lens thì thêm `spec`; không khai lens nào thì là `spec` (bắt đầu từ câu spec vừa đổi) và `fix` (bắt đầu từ bản sửa,
+ghi closure). Mỗi người đặt id finding mở đầu bằng tên file của mình (`spec-F1`), vì id trùng thì gate từ chối. Nộp
+một file thì gate đỏ và nêu tên file còn thiếu. Compass không chứng minh được hai file do hai agent viết: đừng cho
+agent này thấy kết quả của agent kia. Vòng sau vòng này lại nộp `findings.json` như cũ.
 Vòng `spec-delta` hiện là `vòng N (spec đổi)` và không tính vào giới hạn vòng 4. Mỗi vòng đã chấm ghi phần
 yêu cầu nó được chấm theo (`specText`, nằm trong phần sổ có ký).
 
@@ -961,6 +973,7 @@ Các nhóm tách riêng vì đòi những việc khác nhau: viết test mới, 
 
 **Reporter phải in tên từng test.** Chỉ in tên **file** thì mọi ID biến mất và gate báo thiếu dù
 bạn đã viết đủ: `node --test` chạy sẵn, Vitest cần `--reporter=tap`, Jest cần `--verbose`.
+Jest 30 chạy dưới agent còn cần `--reporters=default`, đặt sau đường dẫn test.
 
 **Tên `describe` đứng trước vẫn được tính** (CP-124). `✔ Login page T-1-H1 adds an item` hay
 `✓ Suite: T-1-V1 …` là test của T-1: task id kèm ID được nhận ở giữa tên, sau khoảng trắng hay `:`.
@@ -1005,6 +1018,29 @@ Bản ghi "bỏ qua" của `ui`/`visual` (repo không khai `devUrl`) cũng đư�
 `ui`/`visual` đo thật đã cũ. Hai trường hợp nữa cũng không, và `done` nói lý do bằng một dòng `ℹ`: task có
 gate `review` mà code đã đổi (review phải mở vòng soi mới), và task có bản ghi `ui`/`visual` đã đo trang
 thật (chạy lại phải dựng dev server và trình duyệt, kể cả khi chỉ `config.json` đổi). `compass done <id> --no-rerun` giữ đúng hành vi cũ.
+
+**Chỉ spec hay config đổi thì `check` dùng lại kết quả `test` và `mutation`.** Nó chấm lại log lần trước theo spec
+hiện tại và in một dòng `ℹ Dùng lại …`, khi mọi điều sau còn đúng: suite lần đó xanh, bản ghi và log khớp chữ ký, và
+code của task, lệnh sẽ chạy, file `.env`, gói đã cài (npm, yarn, pnpm, composer) cùng bản Node đều y như lần đó. Không
+gì đổi mà gõ lại `check` thì nó chạy thật. Repo của task là worktree liên kết thì luôn chạy thật, vì mã băm không đọc nó.
+
+Compass không thấy được: file git bỏ qua (dữ liệu test, build, `.env` nằm trong một thư mục bị bỏ qua), `build/` hay
+`dist/` ở chỗ không có git, một file sửa tay trong `node_modules`, database, dịch vụ ngoài. Đổi một trong các thứ đó **cùng lúc với spec** thì chạy `compass check <id> --fresh`. `compass test <id>` và
+`check --only=<gate>` luôn chạy thật.
+
+### Config riêng của một task
+
+`mutation.test` và `testOnly` thường chỉ đúng với task đang làm. Đặt chúng ở `.compass/<id>/config.json` thay cho
+`config.json` chung (issue #20):
+
+```json
+{ "repos": { "be": { "testOnly": "npx jest src/x -t \"{pattern}\"", "mutation": { "test": "npx jest src/x" } } } }
+```
+
+File này đè lên config chung theo từng khóa: `link` hay `max` không nêu thì lấy ở config chung. Chỉ `testOnly` và
+`mutation` đè được, ở gốc hay trong từng repo; khóa khác là lỗi, vì một task không tự nới được luật chung. Lệnh của
+gate `test` thì khai bằng dòng `Lệnh test:` trong spec. Sửa file này chỉ làm cũ bản ghi `mutation` của chính task đó.
+Task đặt `max` thấp hơn config chung mà vì vậy có dòng không được thử, thì gate `mutation` và brief vòng 1 nói ra.
 
 ### Chạy vài case trong vòng sửa: `test --only`
 
@@ -1093,7 +1129,21 @@ này thì task đang mở ở kiểu dự án đó cần chạy lại `compass c
   cho cả lượt: một lần lúc bắt đầu (mọi bản ghi của lượt dùng giá trị đó), một lần lúc cuối. Hai giá
   trị lệch nhau, chẳng hạn lệnh test tự sửa file, thì `check` đỏ và bảo chạy lại.
   Lệnh test hay build ghi ra file mà git không ignore (báo cáo, file sinh ra) thì lượt nào cũng đỏ ở
-  bước này: thêm các file đó vào `.gitignore`.
+  bước này: thêm các file đó vào `.gitignore`, hay khai vào `hashExclude` nếu chúng nằm ngoài Phạm vi.
+
+**`hashExclude`: file công cụ hay test sinh ra** (issue #18). Ở gốc không có git thì không `.gitignore` nào che
+được index của một công cụ tra code hay thư mục cache, và chúng tự đổi giữa hai lệnh. Khai ở cấp gốc của
+`config.json`:
+
+```json
+"hashExclude": ["tool-index/", "**/report.md"]
+```
+
+Đường dẫn tính từ gốc Compass, theo glob `*` và `**`. Dù mẫu có khớp, ba thứ không bao giờ bị loại: file git đang
+theo dõi (ở gốc hay trong repo đã khai ở `repos`), file trong `Phạm vi` của task (kể cả file mới chưa `git add`), và
+file `.env`. File sinh ra nằm trong Phạm vi thì thêm vào `.gitignore`. Phạm vi trống hay có mục không giống một đường
+dẫn thì không loại file nào. `done` in tên các file bị loại.
+Khi gate cũ vì code đổi, Compass nêu tên file đã đổi từ lần gate chạy.
 
 `config.json` không nằm trong `sourceHash`: các gate chạy lệnh từ config đã có `configHash` riêng.
 Nâng cấp lên bản có CP-120 thì task đang mở trong git cần chạy thêm một lượt `compass check`, vì cách

@@ -5,12 +5,13 @@ import { loadConfig } from '../lib/config.mjs';
 import { resolveReposForScope, reposForScope, repoDir, isInside } from '../lib/repos.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
 import { runCommand } from '../lib/test-runner.mjs';
-import { extractRanIds, compareWithSpec, failedIds } from '../lib/test-parser.mjs';
+import { extractRanIds, compareWithSpec, failedIds, silentRunner } from '../lib/test-parser.mjs';
 import { recordSightings, RED_FIRST_TYPES, neverRed, parseExemptions, neverRedLines, LEGACY_NOTE, REJECTED_NOTE } from '../lib/red-first.mjs';
-import { writeGate } from '../lib/gate-store.mjs';
+import { reusableRecord, reuseNote, writeGate } from '../lib/gate-store.mjs';
 import { hashFile, sha256 } from '../lib/hash.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
 import { taskSourceHash } from '../lib/task-hash.mjs';
+import { runEnvStamp } from '../lib/run-env.mjs';
 
 // `repo` là tên repo đang chạy (null nếu dự án một repo). `gateRoot` là thư mục
 // gốc — nơi có spec và sổ gate. Lệnh test chạy trong `cwd` của repo, nhưng spec
@@ -23,7 +24,9 @@ export function testCommand(options) {
   return notes.length ? { ...result, output: [...notes.map((n) => `ℹ ${n}`), result.output].join('\n') } : result;
 }
 
-function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, notes) {
+// `reuse`: `check` cho phép dùng lại output của lần chạy xanh trước khi chỉ spec hay config đổi. Gọi thẳng
+// `compass test` thì luôn chạy: người ta gõ nó để chạy test.
+function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null, reuse = false }, notes) {
   if (!taskId) return { exitCode: 2, output: 'Thiếu task id.\nDùng: compass test <id>' };
 
   const validation = validateTaskId(taskId);
@@ -138,12 +141,17 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
     ? danhSachRepo
     : [{ name: repo, dir: cwd, config: null }];
 
+  const lenhCua = (r) => (r.name === null ? null : (cfg.config.repos?.[r.name] ?? null))?.test ?? spec.testCommand ?? cfg.config.test;
+  const env = runEnvStamp(root, taskId, danhSach.map((r) => r.dir));
+  const runKey = env && sha256(JSON.stringify([danhSach.map((r) => [r.name, lenhCua(r), path.relative(root, r.dir)]), env]));
+  const saved = reuse ? savedRun(root, taskId, repo, runKey) : null;
+  if (saved) notes.push(reuseNote(saved.record, taskId, 'output test'));
+
   const phan = [];
   const daChay = [];
-  let run = null;
-  for (const r of danhSach) {
-    const cfgRepo = r.name === null ? null : (cfg.config.repos?.[r.name] ?? null);
-    const lenhR = cfgRepo?.test ?? spec.testCommand ?? cfg.config.test;
+  let run = saved ? saved.run : null;
+  for (const r of saved ? [] : danhSach) {
+    const lenhR = lenhCua(r);
     daChay.push({ cmd: lenhR, dir: r.dir });
     const ket = runCommand(lenhR, r.dir);
     phan.push(r.name === null ? ket.output : `# repo ${r.name}\n${ket.output}`);
@@ -156,7 +164,7 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
     };
     if (ket.exitCode !== 0 || ket.failure !== null) break;
   }
-  run = { ...run, output: phan.join("\n") };
+  if (!saved) run = { ...run, output: phan.join("\n") };
   const lenh = danhSach.length === 1
     ? (danhSach[0].name === null ? (spec.testCommand ?? cfg.config.test) : `repo ${danhSach[0].name}`)
     : danhSach.map((r) => r.name).join(", ");
@@ -203,7 +211,9 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
     suiteExitCode: run.exitCode,
     suiteFailure: run.failure,
     signal: run.signal,
-    startedAt: new Date(Date.now() - run.durationMs).toISOString(),
+    runKey,
+    startedAt: saved ? saved.record.startedAt : new Date(Date.now() - run.durationMs).toISOString(),
+    ...(saved ? { reusedAt: new Date().toISOString() } : {}),
     durationMs: run.durationMs,
     outputHash: sha256(run.output),
     outputFile: 'evidence/test.log',
@@ -309,7 +319,11 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
     seenAnywhere / specIds.length < REPORTER_SUSPECT_RATIO;
 
   const hints = [];
-  if (reporterLikely) {
+  // Chỉ khi còn case thiếu: suite đỏ mà mọi ID đã lộ diện thì reporter không phải chuyện cần nói.
+  const silent = comparison.ok ? null : silentRunner(run.output);
+  if (silent) {
+    hints.push(...silentHints(silent));
+  } else if (reporterLikely) {
     hints.push(hint('Suite xanh nhưng gần như không ID nào lộ diện — thường là reporter không in tên từng test. Kiểm tra trước: chạy lệnh test rồi xem output có tên test không. Vitest cần --reporter=tap, Jest cần --verbose.'));
     hints.push(hint('Nếu output đã có tên test mà vẫn không khớp, thì đúng là còn thiếu test — xem hướng dẫn dưới.'));
   }
@@ -330,6 +344,29 @@ function testOnce({ cwd, taskId, repo = null, gateRoot = null, repos = null }, n
     output: redPrefix + [fail('test', lines), '', ...hints].join('\n'),
   };
 }
+
+// Output của lần chạy trước, khi `reusableRecord` nhận nó, suite đã xanh, và log trên đĩa còn đúng là log đã
+// ký. Suite đỏ thì không bao giờ dùng lại: chạy lại một test đỏ là việc người ta đang chờ.
+function savedRun(root, taskId, repo, runKey) {
+  const record = reusableRecord(root, taskId, 'test', repo, runKey);
+  if (!record || record.suiteExitCode !== 0 || record.suiteFailure !== null) return null;
+  let output;
+  try { output = readFileSync(path.join(evidenceDir(root, taskId), 'test.log'), 'utf8'); } catch { return null; }
+  if (sha256(output) !== record.outputHash) return null;
+  return { record, run: { exitCode: 0, output, durationMs: record.durationMs, signal: null, failure: null } };
+}
+
+// Lời khuyên khi runner chạy test mà không in tên từng test.
+const SILENT_HINTS = {
+  jest: [
+    'Jest chạy test nhưng không in dòng nào cho từng test, nên Compass không thấy ID. Từ bản 30, khi chạy dưới một agent mà config không khai "reporters", Jest dùng reporter rút gọn, kể cả khi có --verbose.',
+    'Thêm --verbose --reporters=default vào lệnh test, và đặt đường dẫn test TRƯỚC cờ đó: `jest src/x --verbose --reporters=default`. --reporters nuốt mọi tham số đứng sau nó. Hoặc khai "reporters": ["default"] trong config của Jest.',
+  ],
+  vitest: [
+    'Vitest chạy test nhưng không in dòng nào cho từng test, nên Compass không thấy ID. Thêm --reporter=verbose hoặc --reporter=tap vào lệnh test.',
+  ],
+};
+const silentHints = (runner) => SILENT_HINTS[runner].map((line) => hint(line));
 
 // ---------------------------------------------------------------- CP-123: `compass test <id> --only <ids>`
 //
@@ -371,7 +408,7 @@ export function testOnlyCommand({ cwd, taskId, only }) {
   if (unknown.length) return usage(`ID không có trong spec của ${taskId}: ${unknown.join(', ')}. Spec có: ${specIds.join(', ')}`);
   const chosen = [...new Set(ids)];
 
-  const cfg = loadConfig(root);
+  const cfg = loadConfig(root, taskId);
   if (!cfg.ok) return usage(cfg.errors.join('\n'));
   let targets;
   if (cfg.config.repos === undefined) {
@@ -419,6 +456,7 @@ export function testOnlyCommand({ cwd, taskId, only }) {
     exitCode = 1;
     return failed.has(id) ? `  ${id}: fail` : `  ${id}: không thấy trong output`;
   });
+  const silent = chosen.some((id) => !ran.has(id) && !failed.has(id)) ? silentRunner(output) : null;
   return {
     exitCode: missing.length ? 2 : exitCode,
     output: [
@@ -426,6 +464,7 @@ export function testOnlyCommand({ cwd, taskId, only }) {
       '',
       `compass test ${taskId} --only ${chosen.join(',')} — chạy riêng ${chosen.length} case, không ghi kết quả gate:`,
       ...verdicts,
+      ...(silent ? ['', ...silentHints(silent)] : []),
       ...(sighted.length ? [`Đã ghi lần đỏ (bằng chứng đỏ-trước): ${sighted.join(', ')}.`] : []),
       ...(red.rejected ? [`⚠ ${REJECTED_NOTE}`] : []),
       '',

@@ -104,7 +104,10 @@ const only = (root, ids) => testOnlyCommand({ cwd: root, taskId: 'T-1', only: id
 const NODE_ONLY = { testOnly: 'node test/a.test.mjs "{pattern}"' };
 const evidenceSnapshot = (root) => {
   const dir = path.join(root, '.compass', 'T-1', 'evidence');
-  return Object.fromEntries(readdirSync(dir).filter((n) => !n.startsWith('.')).map((n) => [n, readFileSync(path.join(dir, n), 'utf8')]));
+  return Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && !e.name.startsWith('.'))
+    .map((e) => path.join(e.parentPath ?? e.path, e.name))
+    .map((file) => [path.relative(dir, file), readFileSync(file, 'base64')]));
 };
 
 // ---------------------------------------------------------------- Happy

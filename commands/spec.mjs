@@ -5,7 +5,8 @@ import { writeGate } from '../lib/gate-store.mjs';
 import { hashFile } from '../lib/hash.mjs';
 import { pass, fail, hint, info } from '../lib/report.mjs';
 import { loadConfig } from '../lib/config.mjs';
-import { parseSpec } from '../lib/spec-parser.mjs';
+import { parseSpec, specRequirementText } from '../lib/spec-parser.mjs';
+import { readLedger, specKeyOf } from '../lib/review-ledger.mjs';
 import { resolveReposForScope, reposForScope } from '../lib/repos.mjs';
 import { REVIEW_TYPES, specReviewStep, carriedLocks } from '../lib/spec-review.mjs';
 
@@ -60,7 +61,7 @@ export function specCommand({ cwd, taskId, reviewHint = true }) {
     };
   }
 
-  const kept = (review?.kept ?? []).map(info);
+  const kept = [...(review?.kept ?? []).map(info), ...growthNote(root, taskId, markdown)];
   if (!reviewHint) return { exitCode: 0, output: [pass('spec'), ...kept].join('\n') };
 
   return {
@@ -73,6 +74,16 @@ export function specCommand({ cwd, taskId, reviewHint = true }) {
       hint('Đưa spec cho người duyệt. Duyệt xong mới bắt đầu code.'),
     ].join('\n'),
   };
+}
+
+// Spec to lên nhiều từ vòng soi 1 (issue #17): thường là lịch sử review chép vào spec. Mỗi câu thêm là một câu
+// vòng sau phải soi. Chỉ nhắc, không chặn.
+const GROWTH = 1.3;
+function growthNote(root, taskId, markdown) {
+  const first = readLedger(root, taskId, specKeyOf(markdown)).rounds[0]?.specText;
+  if (typeof first !== 'string' || first === '') return [];
+  const ratio = specRequirementText(markdown).length / first.length;
+  return ratio <= GROWTH ? [] : [info(`Spec đã dài thêm ${Math.round((ratio - 1) * 100)}% so với vòng soi 1. Nhật ký review và lý do giữ finding đã nằm trong sổ cái; spec chỉ cần giữ yêu cầu.`)];
 }
 
 // Lệnh gate test sẽ chạy, in cho người duyệt thấy trước khi duyệt (CP-127): `Lệnh test:` sai

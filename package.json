@@ -24,7 +24,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test \"test/**/*.test.mjs\"",
-    "test:deep": "node --test --test-timeout=600000 \"test/deep-integration.deep.mjs\""
+    "test": "node --import ./test/helpers/tmp.mjs --test \"test/**/*.test.mjs\"",
+    "test:deep": "node --import ./test/helpers/tmp.mjs --test --test-timeout=600000 \"test/deep-integration.deep.mjs\""
   }
 }

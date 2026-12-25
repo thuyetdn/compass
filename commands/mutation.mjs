@@ -1,20 +1,21 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { findRoot, specPath, configPath, validateTaskId } from '../lib/paths.mjs';
+import { findRoot, specPath, validateTaskId } from '../lib/paths.mjs';
 import { parseSpec } from '../lib/spec-parser.mjs';
-import { loadConfig } from '../lib/config.mjs';
+import { gateConfigHash, loadConfig } from '../lib/config.mjs';
 import { reposForGate, repoPathError } from '../lib/gates.mjs';
-import { writeGate, repoEvidenceDir } from '../lib/gate-store.mjs';
+import { reusableRecord, reuseNote, writeGate, repoEvidenceDir } from '../lib/gate-store.mjs';
 import { hashFile, sha256 } from '../lib/hash.mjs';
 import { taskSourceHash } from '../lib/task-hash.mjs';
+import { runEnvStamp } from '../lib/run-env.mjs';
 import { runCommand } from '../lib/test-runner.mjs';
 import { lazyTaskDiff } from '../lib/task-diff.mjs';
 import { unitsOf, snapshot } from '../lib/review-rounds.mjs';
 import { withWorktree } from '../lib/pr-source.mjs';
 import { gitOf } from '../lib/preflight.mjs';
 import {
-  MUTANTS_FILE, declaredMutation, mutationConfigErrors, mutationSettings, candidates, spread,
+  MUTANTS_FILE, declaredMutation, mutationConfigErrors, mutationSettings, candidates, spread, taskMutationMax,
 } from '../lib/mutation.mjs';
 import { pass, fail, hint } from '../lib/report.mjs';
 
@@ -23,7 +24,8 @@ const HET_GIO = 'hết thời gian';
 
 // `compass mutation <id>` (CP-109). Gọi từ `check` thì chạy đúng một repo; gọi thẳng thì đi
 // qua mọi repo trong phạm vi, như `preflight`.
-export function mutationCommand({ cwd, taskId, repo, gateRoot }) {
+// `reuse` như ở gate `test`: chỉ `check` bật nó.
+export function mutationCommand({ cwd, taskId, repo, gateRoot, reuse = false }) {
   if (!taskId) return { exitCode: 2, output: 'Thiếu task id.\nDùng: compass mutation <id>' };
   const validation = validateTaskId(taskId);
   if (!validation.ok) return { exitCode: 2, output: validation.reason };
@@ -32,10 +34,10 @@ export function mutationCommand({ cwd, taskId, repo, gateRoot }) {
   const file = specPath(root, taskId);
   if (!existsSync(file)) return { exitCode: 2, output: `Không tìm thấy spec: ${file}` };
   const spec = parseSpec(readFileSync(file, 'utf8'));
-  const cfg = loadConfig(root);
+  const cfg = loadConfig(root, taskId);
   if (!cfg.ok) return { exitCode: 2, output: fail('mutation', cfg.errors) };
 
-  const scoped = reposForGate(root, spec.scope, repo ?? null);
+  const scoped = reposForGate(root, spec.scope, repo ?? null, taskId);
   if (!scoped.ok) return { exitCode: 2, output: fail('mutation', scoped.output.split('\n')) };
   const list = scoped.repos ?? [{ name: null, dir: root, config: cfg.config }];
 
@@ -52,7 +54,7 @@ export function mutationCommand({ cwd, taskId, repo, gateRoot }) {
   const outputs = [];
   let exitCode = 0;
   for (const r of list) {
-    const result = runOne({ root, taskId, r, diffOf });
+    const result = runOne({ root, taskId, r, diffOf, reuse });
     outputs.push(r.name === null || repo != null ? result.output : `[${r.name}] ${result.output}`);
     if (result.exitCode !== 0) { exitCode = result.exitCode; break; }
   }
@@ -72,14 +74,14 @@ const IDENTITY = {
 };
 const commitOf = (dir, tree) => git(dir, ['commit-tree', tree, '-m', 'compass mutation snapshot'], IDENTITY).trim();
 
-function runOne({ root, taskId, r, diffOf }) {
+function runOne({ root, taskId, r, diffOf, reuse }) {
   const startedAt = Date.now();
   // Băm trước khi đọc diff và chụp code: mutant chạy trên code lúc bắt đầu, và gate chạy hàng
   // phút trong khi người dùng vẫn sửa tiếp. Băm lúc kết thúc là đóng dấu cho code chưa ai đổi thử.
   const hashes = {
     specHash: hashFile(specPath(root, taskId)),
     sourceHash: taskSourceHash(root, taskId),
-    configHash: hashFile(configPath(root)),
+    configHash: gateConfigHash(root, taskId, 'mutation'),
   };
   const record = (fields) => writeGate(root, taskId, {
     gate: 'mutation',
@@ -118,6 +120,16 @@ function runOne({ root, taskId, r, diffOf }) {
     return { exitCode: 0, output: pass('mutation', 'không có dòng code nào để đổi (chỉ test, tài liệu, comment, hay dòng không có toán tử)') };
   }
 
+  // Cùng code, cùng mutant, cùng lệnh thì cùng kết quả.
+  const env = runEnvStamp(root, taskId, [r.dir]);
+  const runKey = env && sha256(JSON.stringify([s, picked, env]));
+  const saved = reuse ? savedMutants(root, taskId, r.name, runKey, dir) : null;
+  const own = taskMutationMax(root, taskId, r.name);
+  if (saved) return report({ all, picked, own, taskId, mutants: saved.mutants, note: reuseNote(saved.record, taskId, 'kết quả mutation'), save: (counts) => record({
+    exitCode: 0, declared: true, counts, runKey, mutantsHash: saved.record.mutantsHash, outputFile: saved.record.outputFile,
+    startedAt: saved.record.startedAt, durationMs: saved.record.durationMs, reusedAt: new Date().toISOString(),
+  }) });
+
   // Git chứa repo này, và ảnh chụp code của task trong git đó.
   const key = gitOf({ root, plan: d.plan, collected: d.collected, name: r.name }).prefix || '.';
   const units = unitsOf(root, d.plan, d.collected);
@@ -134,36 +146,75 @@ function runOne({ root, taskId, r, diffOf }) {
       // Cắt worktree khỏi repo của người dùng: lệnh test gọi `git branch` hay `git commit`
       // trong đó không được đổi ref nào. Git cũng không được đi lên khỏi thư mục tạm.
       rmSync(path.join(wt, '.git'), { force: true });
-      return runMutants({ wt, cwd: path.join(wt, sub), unit, picked, s, deadline: startedAt + s.timeout * 1000 });
+      return runMutants({ wt, cwd: path.join(wt, sub), repoDir: r.dir, unit, picked, s, deadline: startedAt + s.timeout * 1000 });
     });
   } catch (err) {
     return red([`Không dựng được worktree tạm: ${err.message}`]);
   }
   if (ran.red) return red(ran.red);
 
+  return report({ all, picked, own, taskId, mutants: ran.mutants, save: (counts) => {
+    const mutantsHash = writeMutants(ran.mutants);
+    record({ exitCode: 0, declared: true, counts, runKey, mutantsHash, outputFile: path.relative(path.join(root, '.compass', taskId), path.join(dir, MUTANTS_FILE)).split(path.sep).join('/') });
+  } });
+}
+
+// Mutant của lần chạy trước, khi bản ghi và `mutants.json` còn dùng được. Còn mutant chưa chạy (hết giờ) thì
+// chạy lại: lần sau có thể đủ giờ.
+function savedMutants(root, taskId, repo, runKey, dir) {
+  const record = reusableRecord(root, taskId, 'mutation', repo, runKey);
+  if (!record || record.exitCode !== 0 || !record.mutantsHash) return null;
+  let text;
+  try { text = readFileSync(path.join(dir, MUTANTS_FILE), 'utf8'); } catch { return null; }
+  if (sha256(text) !== record.mutantsHash) return null;
+  const { mutants } = JSON.parse(text);
+  return mutants.some((m) => m.result === 'not-run') ? null : { record, mutants };
+}
+
+function report({ all, picked, mutants, save, own, taskId, note = null }) {
   const counts = {
     candidates: all.length,
     mutants: picked.length,
-    killed: ran.mutants.filter((m) => m.result === 'killed').length,
-    survived: ran.mutants.filter((m) => m.result === 'survived').length,
-    notRun: ran.mutants.filter((m) => m.result === 'not-run').length,
+    killed: mutants.filter((m) => m.result === 'killed').length,
+    survived: mutants.filter((m) => m.result === 'survived').length,
+    notRun: mutants.filter((m) => m.result === 'not-run').length,
   };
-  const mutantsHash = writeMutants(ran.mutants);
-  record({ exitCode: 0, declared: true, counts, mutantsHash, outputFile: path.relative(path.join(root, '.compass', taskId), path.join(dir, MUTANTS_FILE)).split(path.sep).join('/') });
+  save(counts);
 
   const notes = [];
-  if (all.length > picked.length) notes.push(`${all.length} dòng đổi được; chọn ${picked.length} rải đều theo "mutation.max".`);
-  const survived = ran.mutants.filter((m) => m.result === 'survived');
+  if (all.length > picked.length) notes.push(`${all.length} dòng đổi được; chọn ${picked.length} rải đều theo "mutation.max"${own ? ` mà .compass/${taskId}/config.json đặt cho riêng task này (config chung: ${own.shared})` : ''}.`);
+  const survived = mutants.filter((m) => m.result === 'survived');
   if (survived.length) notes.push(`${survived.length} mutant sống vào brief vòng 1 để người soi xử lý: ${survived.map((m) => m.id).join(', ')}`);
-  for (const m of ran.mutants.filter((x) => x.result === 'not-run')) notes.push(`${m.id} ${m.file}:${m.line} chưa chạy: ${m.reason}`);
+  for (const m of mutants.filter((x) => x.result === 'not-run')) notes.push(`${m.id} ${m.file}:${m.line} chưa chạy: ${m.reason}`);
   const summary = `${counts.mutants} mutant: ${counts.killed} bị giết, ${counts.survived} sống${counts.notRun ? `, ${counts.notRun} chưa chạy` : ''}`;
-  return { exitCode: 0, output: [pass('mutation', summary), ...notes.map((n) => `ℹ ${n}`)].join('\n') };
+  return { exitCode: 0, output: [pass('mutation', summary), ...notes.map((n) => `ℹ ${n}`), ...(note ? [`ℹ ${note}`] : [])].join('\n') };
 }
 
 const tailOf = (output) => output.replace(/\s+$/, '').split(/\r?\n/).slice(-TAIL).map((l) => `  ${l}`);
 const timedOut = (res) => typeof res.failure === 'string' && res.failure.startsWith('Hết giờ');
 
-function runMutants({ wt, cwd, unit, picked, s, deadline }) {
+// `mutation.link` (issue #20): worktree tạm không có thư mục git bỏ qua như `node_modules`, nên nối chúng từ
+// repo thật. Chạy sau `setup`, và bỏ qua đường dẫn worktree đã có: `npm ci` chạy qua một link sẽ xóa sạch
+// `node_modules` thật của người dùng. Worktree bị gỡ thì chỉ link mất, đích còn nguyên.
+function linkInto(cwd, repoDir, list) {
+  for (const raw of list) {
+    const rel = raw.replace(/\/$/, '');
+    const target = path.join(repoDir, rel);
+    const at = path.join(cwd, rel);
+    if (lstatSync(at, { throwIfNoEntry: false })) continue;
+    const stats = statSync(target, { throwIfNoEntry: false });
+    if (!stats) return `"mutation.link": không có ${rel} trong repo để nối vào worktree tạm. Cài dependency rồi chạy lại.`;
+    try {
+      mkdirSync(path.dirname(at), { recursive: true });
+      symlinkSync(target, at, stats.isDirectory() ? 'junction' : 'file');
+    } catch (err) {
+      return `"mutation.link": không nối được ${rel} vào worktree tạm: ${err.message}`;
+    }
+  }
+  return null;
+}
+
+function runMutants({ wt, cwd, repoDir, unit, picked, s, deadline }) {
   const left = () => deadline - Date.now();
   const env = { GIT_CEILING_DIRECTORIES: path.dirname(wt) };
   const exec = (command) => runCommand(command, cwd, { timeoutMs: Math.max(1, left()), env });
@@ -174,6 +225,8 @@ function runMutants({ wt, cwd, unit, picked, s, deadline }) {
       return { red: [`Lệnh setup đỏ (exit ${res.exitCode}${res.failure ? `, ${res.failure}` : ''}): ${s.setup}`, 'Không chạy baseline, không chạy mutant nào.', ...tailOf(res.output)] };
     }
   }
+  const unlinked = linkInto(cwd, repoDir, s.link);
+  if (unlinked) return { red: [unlinked, 'Không chạy baseline, không chạy mutant nào.'] };
   const baseline = exec(s.test);
   if (baseline.exitCode !== 0) {
     return {
